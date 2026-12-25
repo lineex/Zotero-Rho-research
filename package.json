@@ -1,0 +1,13 @@
+{
+  "name": "zotero-rho-research",
+  "type": "module",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Rho Research Workbench integration for Zotero 11",
+  "config": { "addonName": "Rho Research Workbench", "addonID": "rho-zotero@yulab-smu.top", "addonRef": "zoteroRhoResearch", "addonInstance": "ZoteroRhoResearch", "prefsPrefix": "extensions.zotero.rhoZotero" },
+  "author": "lineex",
+  "homepage": "https://github.com/lineex/Zotero-Rho-research",
+  "repository": { "type": "git", "url": "git+https://github.com/lineex/Zotero-Rho-research.git" },
+  "scripts": { "build": "zotero-plugin build && tsc --noEmit" },
+  "devDependencies": { "typescript": "^6.0.3", "zotero-plugin-scaffold": "^0.9.4", "zotero-types": "^4.1.3" }
+}

@@ -1,0 +1,6 @@
+node_modules/
+.scaffold/
+dist/
+logs/
+.env
+tsconfig.tsbuildinfo
