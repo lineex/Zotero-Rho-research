@@ -10,6 +10,11 @@ and `zotero-plugin-scaffold`.
   **Tools** menu.
 - Opens the running Rho WebUI in a Zotero-owned window. Workbench functions are
   served by the running Rho service.
+- Copies selected Zotero records as versioned JSON from **Tools → Copy selected
+  Zotero items as JSON** for immediate use in Rho or another workflow.
+- Exposes `Zotero.ZoteroRhoResearch.api` to Zotero-side integrations for selected
+  records, record lookup, library search, collections, note creation, and
+  selecting a record in Zotero.
 - Defaults to `http://127.0.0.1:57881/` and shows a visible connection status.
 - Registers the menu through Zotero `MenuManager` and a direct XUL menu fallback.
 
@@ -39,5 +44,9 @@ scaffold and TypeScript checks. Build success does not replace checking the
 installed menu and workbench window in Zotero 11.
 
 ## License
+
+The remote Rho page runs in a separate process. Direct live Zotero calls from
+that page require a matching message bridge in the Rho frontend. The JSON
+export menu works now without changing the Rho main project.
 
 AGPL-3.0-or-later. See [LICENSE](LICENSE).

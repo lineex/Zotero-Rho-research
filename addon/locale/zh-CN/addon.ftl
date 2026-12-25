@@ -1,2 +1,3 @@
 zoteroRhoResearch-menu-workbench = Rho 研究工作台
+zoteroRhoResearch-menu-copy-selection = 复制所选 Zotero 条目为 JSON
 zoteroRhoResearch-menu-configure = 设置 Rho 服务地址…

@@ -1,2 +1,3 @@
 zoteroRhoResearch-menu-workbench = Rho Research Workbench
+zoteroRhoResearch-menu-copy-selection = Copy selected Zotero items as JSON
 zoteroRhoResearch-menu-configure = Set Rho service URL…

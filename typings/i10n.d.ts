@@ -4,4 +4,5 @@
 // @ts-nocheck
 export type FluentMessageId =
   | 'zoteroRhoResearch-menu-configure'
+  | 'zoteroRhoResearch-menu-copy-selection'
   | 'zoteroRhoResearch-menu-workbench';
