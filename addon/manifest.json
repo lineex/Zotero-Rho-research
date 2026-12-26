@@ -5,10 +5,18 @@
   "description": "__description__",
   "homepage_url": "__homepage__",
   "author": "__author__",
+  "icons": {
+    "16": "content/icons/icon-16.png",
+    "32": "content/icons/icon-32.png",
+    "48": "content/icons/icon-48.png",
+    "96": "content/icons/icon-96.png",
+    "128": "content/icons/icon-128.png"
+  },
   "applications": {
     "zotero": {
       "id": "__addonID__",
-      "strict_min_version": "11.0",
+      "update_url": "__updateURL__",
+      "strict_min_version": "7.0",
       "strict_max_version": "11.*"
     }
   }

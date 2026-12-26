@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN" data-rho-theme="ink" data-rho-scheme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Zotero-Rho-research 工作台</title>
+  <link rel="icon" href="chrome://zoteroRhoResearch/content/icons/icon.svg" />
+  <link rel="stylesheet" href="chrome://zoteroRhoResearch/content/workspace.css" />
+</head>
+<body>
+  <div id="app" class="application">
+    <div class="app-body">
+      <!-- 左侧导航栏（完全复刻 Rho 244px chrome 侧栏） -->
+      <aside id="project-nav" class="project-nav" aria-label="项目导航">
+        <div class="side-head">
+          <button id="btn-brand-home" type="button" class="brand" title="返回所有项目">
+            <img src="chrome://zoteroRhoResearch/content/icons/icon.svg" alt="Zotero-Rho-research" class="brand-logo" />
+            <span class="brand-name">Rho</span>
+          </button>
+          <div class="side-head-tools">
+            <button id="btn-cmd-palette" type="button" class="cmd-trigger" title="搜索与命令面板 (Ctrl+K)">
+              <span class="cmd-ico" id="cmd-search-ico"></span>
+              <kbd>Ctrl K</kbd>
+            </button>
+          </div>
+        </div>
+
+        <div id="side-switcher-slot" class="side-switcher-slot"></div>
+
+        <div id="side-scroll" class="side-scroll">
+          <!-- 动态渲染：首页为项目列表；项目内为 对话(递归分支树) / 工作区 / 来源(文件分类+变量) -->
+        </div>
+
+        <div class="navigation-footer">
+          <button id="btn-settings-tools" type="button" class="nav-row nav-tools-trigger" aria-expanded="false" aria-haspopup="menu">
+            <span id="ico-tools" class="nav-ico-svg"></span>
+            <span class="nav-row-name">设置与工具</span>
+            <span id="tools-count" class="nav-tools-badge">13</span>
+            <span id="ico-tools-caret" class="nav-tools-caret"></span>
+          </button>
+          <div class="nav-status">
+            <span class="status-pill-inline" id="conn-status">
+              <span class="status-dot ok" id="conn-dot"></span>
+              <span id="conn-label">已就绪 · 零依赖</span>
+            </span>
+            <button id="btn-sidebar-refresh" type="button" class="icon-button" title="刷新项目数据"></button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 主内容区 -->
+      <div class="app-content">
+        <header id="topbar" class="topbar">
+          <button id="btn-toggle-nav" type="button" class="icon-button" title="收起/展开侧栏" aria-expanded="true"></button>
+
+          <div id="topbar-home-crumb" class="topbar-crumb" hidden>
+            <span class="location-name">项目</span>
+          </div>
+
+          <nav id="place-tabs" class="place-tabs" aria-label="项目页面" hidden>
+            <button type="button" class="place-tab" data-route="overview"><span class="pt-ico"></span><span>概览</span></button>
+            <button type="button" class="place-tab" data-route="studio"><span class="pt-ico"></span><span>工作台</span></button>
+            <button type="button" class="place-tab" data-route="library"><span class="pt-ico"></span><span>Zotero 文库</span></button>
+            <button type="button" class="place-tab" data-route="graph"><span class="pt-ico"></span><span>图谱</span></button>
+            <button type="button" class="place-tab" data-route="research"><span class="pt-ico"></span><span>研究</span></button>
+            <button type="button" class="place-tab" data-route="skills"><span class="pt-ico"></span><span>技能</span></button>
+            <button type="button" class="place-tab" data-route="review"><span class="pt-ico"></span><span>审阅</span></button>
+          </nav>
+
+          <div class="topbar-actions" id="topbar-actions">
+            <button id="btn-live-zotero-ctx" type="button" class="topbar-btn live-ctx-pill" hidden title="Zotero 实时联动（当前选中条目 / 正在阅读的 PDF）">
+              <span class="live-ctx-dot" id="live-ctx-dot"></span>
+              <span id="live-ctx-label">Zotero 联动</span>
+            </button>
+            <button id="btn-topbar-views" type="button" class="topbar-btn" hidden>+ 视图</button>
+            <button id="btn-topbar-import" type="button" class="topbar-btn" hidden title="将 Zotero 当前选中的常规文献加入项目">导入文献</button>
+            <button id="btn-toggle-notes" type="button" class="topbar-btn" hidden aria-expanded="false" title="切换项目笔记面板">笔记</button>
+            <button id="btn-toggle-agent" type="button" class="topbar-btn topbar-agent-btn" hidden aria-expanded="false" title="切换智能体 / 递归分支面板 (Ctrl+/)">智能体</button>
+            <button id="btn-topbar-help" type="button" class="icon-button" title="快捷键与全功能操作指南 (?)" aria-label="快捷键与全功能操作指南">?</button>
+          </div>
+        </header>
+
+        <div id="error-banner" class="error-banner" role="alert" hidden>
+          <span id="error-banner-text"></span>
+          <button id="error-banner-retry" type="button" class="small-button">重试</button>
+          <button id="error-banner-close" type="button" class="icon-button" title="关闭提示">×</button>
+        </div>
+
+        <div class="workspace-body">
+          <main id="main-stage" class="main-stage" tabindex="-1">
+            <!-- 动态视图容器 -->
+          </main>
+
+          <div id="drawer-resizer" class="shell-divider" hidden title="拖动调整右侧面板宽度"></div>
+
+          <aside id="side-drawer" class="side-drawer" hidden aria-label="侧边面板">
+            <!-- 动态渲染：项目笔记 或 智能体/分支对话 -->
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹出层宿主（全部自绘中文弹窗，彻底禁用原生 alert/confirm/prompt） -->
+  <div id="popover-root"></div>
+  <div id="modal-root"></div>
+  <div id="palette-root"></div>
+  <div id="cite-root"></div>
+  <div id="toast-bar" class="toast-bar" role="status" aria-live="polite" hidden></div>
+
+  <script src="chrome://zoteroRhoResearch/content/scripts/workspace.js"></script>
+</body>
+</html>

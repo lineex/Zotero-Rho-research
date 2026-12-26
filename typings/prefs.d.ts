@@ -7,7 +7,35 @@
 declare namespace _ZoteroTypes {
   interface Prefs {
     PluginPrefsMap: {
-      "url": string;
+      "openMode": string;
+      "uiLang": string;
+      "includeAnnotations": boolean;
+      "includeNotes": boolean;
+      "includeAttachmentPaths": boolean;
+      "includeFrontmatter": boolean;
+      "citeKeyFormat": string;
+      "defaultStyle": string;
+      "showItemPane": boolean;
+      "showCustomColumn": boolean;
+      "sidePanelOpen": boolean;
+      "showToolbarButton": boolean;
+      "enableReaderActions": boolean;
+      "enableShortcuts": boolean;
+      "aiEnabled": boolean;
+      "aiBaseURL": string;
+      "aiApiKey": string;
+      "aiModel": string;
+      "rscriptPath": string;
+      "pythonPath": string;
+      "codexPath": string;
+      "agyPath": string;
+      "agyMode": string;
+      "codexSandbox": string;
+      "cliAgentCmd": string;
+      "bridgeEnabled": boolean;
+      "bridgeAllowWrites": boolean;
+      "bridgeToken": string;
+      "mcpEnabled": boolean;
     };
   }
 }

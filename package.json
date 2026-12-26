@@ -1,13 +1,30 @@
 {
   "name": "zotero-rho-research",
   "type": "module",
-  "version": "0.2.0",
+  "version": "3.1.0",
   "private": true,
-  "description": "Rho Research Workbench integration for Zotero 11",
-  "config": { "addonName": "Rho Research Workbench", "addonID": "rho-zotero@yulab-smu.top", "addonRef": "zoteroRhoResearch", "addonInstance": "ZoteroRhoResearch", "prefsPrefix": "extensions.zotero.rhoZotero" },
+  "description": "零依赖纯原生 Zotero 7–11 科研工作台，完整复刻 Rho 布局与核心工作流：多项目与源目录、32 层递归研究分支与 SHA-256 交接、原生 DOCX 修订审阅与版本回滚、Zotero CSL 终稿写作与 3 秒磁盘同步、CSV 表格 Diff 与统计、交互图表选区绑定、PDF 证据与图片区域批注、工作 DAG 图谱、技能库审计与可复现证据包 ZIP。",
+  "config": {
+    "addonName": "Zotero-Rho-research",
+    "addonID": "rho-zotero@yulab-smu.top",
+    "addonRef": "zoteroRhoResearch",
+    "addonInstance": "ZoteroRhoResearch",
+    "prefsPrefix": "extensions.zotero.rhoZotero"
+  },
   "author": "lineex",
   "homepage": "https://github.com/lineex/Zotero-Rho-research",
-  "repository": { "type": "git", "url": "git+https://github.com/lineex/Zotero-Rho-research.git" },
-  "scripts": { "build": "zotero-plugin build && tsc --noEmit" },
-  "devDependencies": { "typescript": "^6.0.3", "zotero-plugin-scaffold": "^0.9.4", "zotero-types": "^4.1.3" }
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lineex/Zotero-Rho-research.git"
+  },
+  "scripts": {
+    "build": "zotero-plugin build && tsc --noEmit",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/core.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "zotero-plugin-scaffold": "^0.9.4",
+    "zotero-types": "^4.1.3"
+  }
 }

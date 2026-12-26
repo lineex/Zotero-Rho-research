@@ -1,0 +1,154 @@
+<linkset>
+  <html:link rel="localization" href="zoteroRhoResearch-preferences.ftl" />
+</linkset>
+
+<vbox class="rho-prefs-root" onload="Zotero.ZoteroRhoResearch.hooks.onPrefsEvent('load', { window })">
+  <html:div class="rho-prefs-hero">
+    <html:img src="chrome://zoteroRhoResearch/content/icons/icon.svg" alt="Zotero-Rho-research" class="rho-prefs-logo" />
+    <html:div>
+      <html:h1 class="rho-prefs-title" data-l10n-id="zoteroRhoResearch-prefs-title"></html:h1>
+      <html:div class="rho-prefs-badge" data-state="ok" data-l10n-id="zoteroRhoResearch-prefs-standalone-badge"></html:div>
+    </html:div>
+    <html:div class="rho-prefs-hero-actions">
+      <button id="rho-pref-open-btn" data-l10n-id="zoteroRhoResearch-prefs-open-btn" />
+    </html:div>
+  </html:div>
+
+  <groupbox>
+    <label><html:h2 data-l10n-id="zoteroRhoResearch-prefs-heading-ui"></html:h2></label>
+    <html:div class="rho-pref-grid">
+      <html:label for="rho-pref-open-mode" data-l10n-id="zoteroRhoResearch-prefs-open-mode-label"></html:label>
+      <menulist id="rho-pref-open-mode" preference="extensions.zotero.rhoZotero.openMode">
+        <menupopup>
+          <menuitem value="tab" data-l10n-id="zoteroRhoResearch-prefs-open-mode-tab" />
+          <menuitem value="window" data-l10n-id="zoteroRhoResearch-prefs-open-mode-window" />
+        </menupopup>
+      </menulist>
+
+      <html:label for="rho-pref-lang" data-l10n-id="zoteroRhoResearch-prefs-lang-label"></html:label>
+      <menulist id="rho-pref-lang" preference="extensions.zotero.rhoZotero.uiLang">
+        <menupopup>
+          <menuitem value="zh" label="简体中文" />
+          <menuitem value="auto" data-l10n-id="zoteroRhoResearch-prefs-lang-auto" />
+        </menupopup>
+      </menulist>
+    </html:div>
+    <checkbox id="rho-pref-show-pane" preference="extensions.zotero.rhoZotero.showItemPane" data-l10n-id="zoteroRhoResearch-prefs-show-item-pane" />
+    <checkbox id="rho-pref-show-column" preference="extensions.zotero.rhoZotero.showCustomColumn" data-l10n-id="zoteroRhoResearch-prefs-show-custom-column" />
+    <checkbox id="rho-pref-show-toolbar" preference="extensions.zotero.rhoZotero.showToolbarButton" data-l10n-id="zoteroRhoResearch-prefs-show-toolbar" />
+    <checkbox id="rho-pref-reader-actions" preference="extensions.zotero.rhoZotero.enableReaderActions" data-l10n-id="zoteroRhoResearch-prefs-reader-actions" />
+    <checkbox id="rho-pref-shortcuts" preference="extensions.zotero.rhoZotero.enableShortcuts" data-l10n-id="zoteroRhoResearch-prefs-enable-shortcuts" />
+    <html:div id="rho-pref-store-path" class="rho-pref-mono-box"></html:div>
+  </groupbox>
+
+  <groupbox>
+    <label><html:h2 data-l10n-id="zoteroRhoResearch-prefs-heading-export"></html:h2></label>
+    <checkbox id="rho-pref-annotations" preference="extensions.zotero.rhoZotero.includeAnnotations" data-l10n-id="zoteroRhoResearch-prefs-include-annotations" />
+    <checkbox id="rho-pref-notes" preference="extensions.zotero.rhoZotero.includeNotes" data-l10n-id="zoteroRhoResearch-prefs-include-notes" />
+    <checkbox id="rho-pref-attachments" preference="extensions.zotero.rhoZotero.includeAttachmentPaths" data-l10n-id="zoteroRhoResearch-prefs-include-attachments" />
+    <checkbox id="rho-pref-frontmatter" preference="extensions.zotero.rhoZotero.includeFrontmatter" data-l10n-id="zoteroRhoResearch-prefs-include-frontmatter" />
+    <html:div class="rho-pref-grid rho-pref-grid-compact">
+      <html:label for="rho-pref-citekey" data-l10n-id="zoteroRhoResearch-prefs-citekey-label"></html:label>
+      <menulist id="rho-pref-citekey" preference="extensions.zotero.rhoZotero.citeKeyFormat">
+        <menupopup>
+          <menuitem value="authorYear" data-l10n-id="zoteroRhoResearch-prefs-citekey-author-year" />
+          <menuitem value="authorYearTitle" data-l10n-id="zoteroRhoResearch-prefs-citekey-author-year-title" />
+          <menuitem value="zoteroKey" data-l10n-id="zoteroRhoResearch-prefs-citekey-zotero-key" />
+        </menupopup>
+      </menulist>
+    </html:div>
+  </groupbox>
+
+  <groupbox>
+    <label><html:h2 data-l10n-id="zoteroRhoResearch-prefs-heading-ai"></html:h2></label>
+    <html:p class="rho-pref-note" data-l10n-id="zoteroRhoResearch-prefs-ai-note"></html:p>
+    <checkbox id="rho-pref-ai-enabled" preference="extensions.zotero.rhoZotero.aiEnabled" data-l10n-id="zoteroRhoResearch-prefs-ai-enabled" />
+    <html:div class="rho-pref-grid">
+      <html:label for="rho-pref-ai-url" data-l10n-id="zoteroRhoResearch-prefs-ai-url"></html:label>
+      <html:input type="text" id="rho-pref-ai-url" class="rho-pref-input rho-mono" preference="extensions.zotero.rhoZotero.aiBaseURL" />
+
+      <html:label for="rho-pref-ai-key" data-l10n-id="zoteroRhoResearch-prefs-ai-key"></html:label>
+      <html:input type="password" id="rho-pref-ai-key" class="rho-pref-input rho-mono" preference="extensions.zotero.rhoZotero.aiApiKey" />
+
+      <html:label for="rho-pref-ai-model" data-l10n-id="zoteroRhoResearch-prefs-ai-model"></html:label>
+      <html:div class="rho-pref-row">
+        <html:input type="text" id="rho-pref-ai-model" class="rho-pref-input rho-mono" preference="extensions.zotero.rhoZotero.aiModel" />
+        <button id="rho-pref-ai-test" data-l10n-id="zoteroRhoResearch-prefs-ai-test" />
+      </html:div>
+    </html:div>
+    <html:div id="rho-pref-ai-result" class="rho-pref-note"></html:div>
+  </groupbox>
+
+  <groupbox>
+    <label><html:h2 data-l10n-id="zoteroRhoResearch-prefs-heading-kernels"></html:h2></label>
+    <html:p class="rho-pref-note" data-l10n-id="zoteroRhoResearch-prefs-kernels-note"></html:p>
+    <html:div class="rho-pref-btnbar">
+      <button id="rho-pref-auto-detect" data-l10n-id="zoteroRhoResearch-prefs-auto-detect" />
+      <button id="rho-pref-check-runtimes" data-l10n-id="zoteroRhoResearch-prefs-check-runtimes" />
+      <html:span id="rho-pref-runtimes-result" class="rho-pref-note"></html:span>
+    </html:div>
+    <html:div class="rho-pref-grid">
+      <html:label for="rho-pref-rscript" data-l10n-id="zoteroRhoResearch-prefs-rscript"></html:label>
+      <html:div class="rho-pref-row">
+        <html:input type="text" id="rho-pref-rscript" class="rho-pref-input rho-mono" preference="extensions.zotero.rhoZotero.rscriptPath" placeholder="留空将自动探测本机 Rscript.exe" />
+        <html:select id="rho-pref-rscript-candidates" class="rho-pref-select" hidden="true"></html:select>
+        <button id="rho-pref-rscript-browse" data-l10n-id="zoteroRhoResearch-prefs-browse-btn" />
+      </html:div>
+
+      <html:label for="rho-pref-python" data-l10n-id="zoteroRhoResearch-prefs-python"></html:label>
+      <html:div class="rho-pref-row">
+        <html:input type="text" id="rho-pref-python" class="rho-pref-input rho-mono" preference="extensions.zotero.rhoZotero.pythonPath" placeholder="留空将自动探测本机 python.exe / Conda" />
+        <html:select id="rho-pref-python-candidates" class="rho-pref-select" hidden="true"></html:select>
+        <button id="rho-pref-python-browse" data-l10n-id="zoteroRhoResearch-prefs-browse-btn" />
+      </html:div>
+
+      <html:label for="rho-pref-agy" data-l10n-id="zoteroRhoResearch-prefs-agy-path"></html:label>
+      <html:div class="rho-pref-row">
+        <html:input type="text" id="rho-pref-agy" class="rho-pref-input rho-mono" preference="extensions.zotero.rhoZotero.agyPath" placeholder="留空将自动探测 Antigravity (agy.exe)" />
+        <button id="rho-pref-agy-browse" data-l10n-id="zoteroRhoResearch-prefs-browse-btn" />
+      </html:div>
+
+      <html:label for="rho-pref-codex" data-l10n-id="zoteroRhoResearch-prefs-codex-path"></html:label>
+      <html:div class="rho-pref-row">
+        <html:input type="text" id="rho-pref-codex" class="rho-pref-input rho-mono" preference="extensions.zotero.rhoZotero.codexPath" placeholder="留空将自动探测原生 codex.exe / codex.cmd" />
+        <button id="rho-pref-codex-browse" data-l10n-id="zoteroRhoResearch-prefs-browse-btn" />
+      </html:div>
+
+      <html:label for="rho-pref-cli-agent" data-l10n-id="zoteroRhoResearch-prefs-cli-agent"></html:label>
+      <html:div class="rho-pref-row">
+        <html:input type="text" id="rho-pref-cli-agent" class="rho-pref-input rho-mono" preference="extensions.zotero.rhoZotero.cliAgentCmd" placeholder="可选：Claude Code / Gemini CLI / 其他 CLI" />
+        <html:select id="rho-pref-cli-candidates" class="rho-pref-select" hidden="true"></html:select>
+        <button id="rho-pref-cli-browse" data-l10n-id="zoteroRhoResearch-prefs-browse-btn" />
+      </html:div>
+    </html:div>
+  </groupbox>
+
+  <groupbox>
+    <label><html:h2 data-l10n-id="zoteroRhoResearch-prefs-heading-bridge"></html:h2></label>
+    <html:p class="rho-pref-note" data-l10n-id="zoteroRhoResearch-prefs-bridge-note"></html:p>
+    <checkbox id="rho-pref-bridge-enabled" preference="extensions.zotero.rhoZotero.bridgeEnabled" data-l10n-id="zoteroRhoResearch-prefs-bridge-enabled" />
+    <checkbox id="rho-pref-bridge-writes" preference="extensions.zotero.rhoZotero.bridgeAllowWrites" data-l10n-id="zoteroRhoResearch-prefs-bridge-writes" />
+    <checkbox id="rho-pref-mcp-enabled" preference="extensions.zotero.rhoZotero.mcpEnabled" data-l10n-id="zoteroRhoResearch-prefs-mcp-enabled" />
+    <html:div class="rho-pref-grid rho-pref-grid-compact">
+      <html:label for="rho-pref-token" data-l10n-id="zoteroRhoResearch-prefs-bridge-token-label"></html:label>
+      <html:div class="rho-pref-row">
+        <html:input
+          type="text"
+          id="rho-pref-token"
+          class="rho-pref-input rho-mono"
+          preference="extensions.zotero.rhoZotero.bridgeToken"
+          data-l10n-id="zoteroRhoResearch-prefs-bridge-token-placeholder"
+          data-l10n-attrs="placeholder"
+        />
+        <button id="rho-pref-gen-token-btn" data-l10n-id="zoteroRhoResearch-prefs-generate-token-btn" />
+        <button id="rho-pref-copy-bridge-btn" data-l10n-id="zoteroRhoResearch-prefs-copy-bridge-btn" />
+      </html:div>
+    </html:div>
+  </groupbox>
+
+  <html:footer
+    class="rho-prefs-footer"
+    data-l10n-id="zoteroRhoResearch-prefs-footer"
+    data-l10n-args='{"name":"__addonName__","version":"__buildVersion__","time":"__buildTime__"}'
+  ></html:footer>
+</vbox>

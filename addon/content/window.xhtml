@@ -1,21 +1,20 @@
 <?xml version="1.0"?>
-<window xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul" title="Rho Research Workbench" width="1280" height="850" persist="width height">
-  <vbox flex="1">
-    <browser id="rho-workbench" type="content" remote="true" remoteType="web" flex="1" />
-    <label id="rho-workbench-status" value="Connecting to Rho…" hidden="false" />
-  </vbox>
-  <script><![CDATA[
-    const browser = document.getElementById("rho-workbench");
-    const status = document.getElementById("rho-workbench-status");
-    const input = window.arguments?.[0] || "http://127.0.0.1:57881/";
-    browser.addEventListener("load", () => { status.hidden = true; }, { once: true });
-    browser.addEventListener("error", () => {
-      status.value = `Rho did not load at ${input}. Start Rho or set its URL from Zotero’s Tools menu.`;
-      status.hidden = false;
-    });
-    browser.setAttribute("src", input);
-    window.setTimeout(() => {
-      if (!status.hidden) status.value = `Loading ${input}… Check that the Rho service is running.`;
-    }, 12000);
-  ]]></script>
+<?xml-stylesheet href="chrome://global/skin/" type="text/css"?>
+<window
+  xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+  id="zotero-rho-research-window"
+  windowtype="zotero-rho-research-workbench"
+  title="Zotero-Rho-research 工作台"
+  width="1380"
+  height="880"
+  persist="screenX screenY width height sizemode"
+>
+  <browser
+    id="rho-native-workspace"
+    type="chrome"
+    src="chrome://zoteroRhoResearch/content/workspace.html"
+    disableglobalhistory="true"
+    flex="1"
+    style="width:100%;height:100%;border:0;"
+  />
 </window>
