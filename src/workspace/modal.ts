@@ -10,6 +10,7 @@ import {
   listZoteroCollectionsTree,
   safeField,
 } from "./context";
+import { L } from "./i18n";
 import { icon } from "./icons";
 
 export interface ModalField {
@@ -86,8 +87,8 @@ export function modalForm(opts: {
     body.appendChild(errEl);
 
     const foot = el("div", { class: "modal-foot" });
-    const cancelBtn = el("button", { type: "button" }, opts.cancelLabel || "取消");
-    const okBtn = el("button", { type: "button", class: "primary" }, opts.submitLabel || "确定");
+    const cancelBtn = el("button", { type: "button" }, opts.cancelLabel || L("取消", "Cancel"));
+    const okBtn = el("button", { type: "button", class: "primary" }, opts.submitLabel || L("确定", "OK"));
     foot.append(cancelBtn, okBtn);
     card.append(head, body, foot);
     backdrop.appendChild(card);
@@ -160,8 +161,8 @@ export function modalConfirm(opts: {
     const body = el("div", { class: "modal-body" });
     body.appendChild(el("p", { style: "font-size:13px;line-height:1.6;white-space:pre-wrap;" }, opts.message));
     const foot = el("div", { class: "modal-foot" });
-    const cancelBtn = el("button", { type: "button" }, "取消");
-    const okBtn = el("button", { type: "button", class: opts.danger ? "danger-btn" : "primary" }, opts.confirmLabel || "确认");
+    const cancelBtn = el("button", { type: "button" }, L("取消", "Cancel"));
+    const okBtn = el("button", { type: "button", class: opts.danger ? "danger-btn" : "primary" }, opts.confirmLabel || L("确认", "Confirm"));
     foot.append(cancelBtn, okBtn);
     card.append(head, body, foot);
     backdrop.appendChild(card);
@@ -198,7 +199,7 @@ export function modalAlert(title: string, bodyText: string): Promise<void> {
     const body = el("div", { class: "modal-body" });
     body.appendChild(el("pre", { class: "console-out", style: "max-height:420px;" }, bodyText));
     const foot = el("div", { class: "modal-foot" });
-    const okBtn = el("button", { type: "button", class: "primary" }, "关闭");
+    const okBtn = el("button", { type: "button", class: "primary" }, L("关闭", "Close"));
     foot.appendChild(okBtn);
     card.append(head, body, foot);
     backdrop.appendChild(card);
@@ -233,22 +234,22 @@ export function openCitationPicker(
   const backdrop = el("div", { class: "modal-backdrop", role: "dialog", "aria-modal": "true" });
   const card = el("div", { class: "modal-card wide" });
   const head = el("div", { class: "modal-head" });
-  head.appendChild(el("h3", {}, "从 Zotero 插入引用 / 参考文献表"));
-  const closeBtn = el("button", { type: "button", class: "icon-button", title: "关闭" });
+  head.appendChild(el("h3", {}, L("从 Zotero 插入引用 / 参考文献表", "Insert Zotero Citation / Bibliography")));
+  const closeBtn = el("button", { type: "button", class: "icon-button", title: L("关闭", "Close") });
   closeBtn.appendChild(icon("close", 15));
   head.appendChild(closeBtn);
 
   const body = el("div", { class: "modal-body" });
   const ctrl = el("div", { class: "row" });
   const colSel = el("select", { style: "max-width:200px;" }) as HTMLSelectElement;
-  colSel.appendChild(el("option", { value: "__all__" }, "全部分类（我的文库）"));
-  colSel.appendChild(el("option", { value: "__linked__" }, `仅项目关联文献（${st.papers.length}）`));
+  colSel.appendChild(el("option", { value: "__all__" }, L("全部分类（我的文库）", "All Collections (My Library)")));
+  colSel.appendChild(el("option", { value: "__linked__" }, L(`仅项目关联文献（${st.papers.length}）`, `Linked to Project (${st.papers.length})`)));
   for (const c of listZoteroCollectionsTree()) {
-    const o = el("option", { value: c.key }, `${"　".repeat(Math.min(c.depth, 5))}${c.name}（${c.itemCount}）`);
+    const o = el("option", { value: c.key }, `${"　".repeat(Math.min(c.depth, 5))}${c.name} (${c.itemCount})`);
     if (c.key === st.activeCollectionKey) o.selected = true;
     colSel.appendChild(o);
   }
-  const searchIn = el("input", { type: "search", placeholder: "搜索标题、作者、年份、DOI…", style: "flex:1;" }) as HTMLInputElement;
+  const searchIn = el("input", { type: "search", placeholder: L("搜索标题、作者、年份、DOI…", "Search title, author, year, DOI…"), style: "flex:1;" }) as HTMLInputElement;
   const styleSel = el("select", { style: "max-width:210px;" }) as HTMLSelectElement;
   const styles = plugin?.native?.listStyles?.() || [{ id: "http://www.zotero.org/styles/apa", title: "APA 7th" }];
   for (const s of styles) {
@@ -259,10 +260,10 @@ export function openCitationPicker(
   ctrl.append(colSel, searchIn, styleSel);
 
   const infoRow = el("div", { class: "row", style: "justify-content:space-between;" });
-  const countEl = el("div", { style: "font-size:11.5px;color:var(--color-meta);" }, "请勾选至少一条 Zotero 文献（引用将插入当前编辑器光标处）");
+  const countEl = el("div", { style: "font-size:11.5px;color:var(--color-meta);" }, L("请勾选至少一条 Zotero 文献（引用将插入当前编辑器光标处）", "Select one or more items to insert at cursor"));
   const quickSel = el("div", { class: "row", style: "gap:6px;" });
-  const bSelAll = el("button", { type: "button", class: "small-button" }, "全选当前列表");
-  const bClrSel = el("button", { type: "button", class: "small-button" }, "清空");
+  const bSelAll = el("button", { type: "button", class: "small-button" }, L("全选当前列表", "Select All"));
+  const bClrSel = el("button", { type: "button", class: "small-button" }, L("清空", "Clear"));
   quickSel.append(bSelAll, bClrSel);
   infoRow.append(countEl, quickSel);
 
@@ -270,11 +271,11 @@ export function openCitationPicker(
   body.append(ctrl, infoRow, resultsEl);
 
   const foot = el("div", { class: "modal-foot", style: "justify-content:space-between;" });
-  const bCopy = el("button", { type: "button" }, "复制 [@key]");
+  const bCopy = el("button", { type: "button" }, L("复制 [@key]", "Copy [@key]"));
   const footR = el("div", { class: "row", style: "gap:6px;" });
-  const bKey = el("button", { type: "button" }, "插入 [@key]");
-  const bBib = el("button", { type: "button" }, "插入参考文献表");
-  const bFmt = el("button", { type: "button", class: "primary" }, "插入文内引用");
+  const bKey = el("button", { type: "button" }, L("插入 [@key]", "Insert [@key]"));
+  const bBib = el("button", { type: "button" }, L("插入参考文献表", "Insert Bib"));
+  const bFmt = el("button", { type: "button", class: "primary" }, L("插入文内引用", "Insert CSL"));
   footR.append(bKey, bBib, bFmt);
   foot.append(bCopy, footR);
   card.append(head, body, foot);
@@ -453,7 +454,7 @@ export function openCommandPalette(proj: ResearchProject | null, st: AppState): 
   const backdrop = el("div", { class: "modal-backdrop", role: "dialog", "aria-modal": "true" });
   const card = el("div", { class: "modal-card" });
   const head = el("div", { class: "modal-head" });
-  const inp = el("input", { type: "search", placeholder: "跳转到项目、页面、文件、分支或操作…", style: "flex:1;border:0;background:transparent;outline:none;font-size:14px;" }) as HTMLInputElement;
+  const inp = el("input", { type: "search", placeholder: L("跳转到项目、页面、文件、分支或操作…", "Jump to project, page, file, branch, or command…"), style: "flex:1;border:0;background:transparent;outline:none;font-size:14px;" }) as HTMLInputElement;
   const closeBtn = el("button", { type: "button", class: "icon-button" });
   closeBtn.appendChild(icon("close", 15));
   head.append(icon("search", 15), inp, closeBtn);
@@ -464,31 +465,32 @@ export function openCommandPalette(proj: ResearchProject | null, st: AppState): 
 
   type Cmd = { group: string; title: string; run: () => void };
   const cmds: Cmd[] = [
-    { group: "导航", title: "所有项目", run: () => st.setRoute("home") },
+    { group: L("导航", "Nav"), title: L("所有项目", "All Projects"), run: () => st.setRoute("home") },
   ];
   if (proj) {
     cmds.push(
-      { group: "页面", title: "概览", run: () => st.setRoute("overview") },
-      { group: "页面", title: "工作台（文件 / 表格 / 图表 / 笔记本 / 终稿）", run: () => st.setRoute("studio") },
-      { group: "页面", title: "Zotero 文库（浏览分类、文献、PDF 批注与一键引用）", run: () => st.setRoute("library") },
-      { group: "页面", title: "图谱（发现 / 工作 DAG）", run: () => st.setRoute("graph") },
-      { group: "页面", title: "研究（文献矩阵 / 分支树 / 证据）", run: () => st.setRoute("research") },
-      { group: "页面", title: "技能库与证据包 ZIP", run: () => st.setRoute("skills") },
-      { group: "页面", title: "审阅中心（DOCX / 分支交接 / 图片批注）", run: () => st.setRoute("review") },
-      { group: "操作", title: "自动寻找并配置本机 Antigravity / Codex / R / Python 路径", run: () => openRuntimeSettingsModal(st) },
-      { group: "智能体", title: "直连 Antigravity 智能体 (agy)", run: () => { window.dispatchEvent(new CustomEvent("rho:open-agent-engine", { detail: { engine: "antigravity" } })); } },
-      { group: "智能体", title: "直连 Codex 智能体 (codex)", run: () => { window.dispatchEvent(new CustomEvent("rho:open-agent-engine", { detail: { engine: "codex" } })); } },
-      { group: "技能", title: "自动搜索本机软件技能库（Antigravity / Codex / .agents / Claude）", run: () => st.setRoute("skills") },
-      { group: "操作", title: "加载完整示例研究文件包（CSV v1/v2、R/Py/JS、SVG、HTML、带修订 DOCX）", run: () => void getPlugin()?.store?.populateSampleResearchPack?.(proj.id, false).then((r: { created: string[]; skipped: string[] }) => { st.toast(`已加载示例包：新建 ${r.created.length} 个文件，跳过 ${r.skipped.length} 个已有文件。`); return st.reload(); }) },
-      { group: "视图", title: "在工作台打开：Zotero 文库", run: () => { st.openTab({ id: "library", kind: "library", title: "Zotero 文库" }); st.setRoute("studio"); } },
-      { group: "视图", title: "在工作台打开：笔记本与终端", run: () => { st.openTab({ id: "notebook", kind: "notebook", title: "笔记本与终端" }); st.setRoute("studio"); } },
-      { group: "视图", title: "在工作台打开：终稿写作", run: () => { st.openTab({ id: "manuscript", kind: "manuscript", title: "终稿写作" }); st.setRoute("studio"); } },
-      { group: "视图", title: "在工作台打开：交互图表", run: () => { st.openTab({ id: "chart", kind: "chart", title: "交互图表" }); st.setRoute("studio"); } },
-      { group: "视图", title: "在工作台打开：文献对比矩阵", run: () => { st.openTab({ id: "matrix", kind: "matrix", title: "对比矩阵" }); st.setRoute("studio"); } },
-      { group: "面板", title: "切换右侧「智能体 / 递归分支」面板 (Ctrl+/)", run: () => { st.drawer = st.drawer === "agent" ? null : "agent"; st.render(); } },
-      { group: "面板", title: "切换右侧「项目笔记」面板", run: () => { st.drawer = st.drawer === "notes" ? null : "notes"; st.render(); } },
-      { group: "Zotero 协同", title: "切换 Zotero 主窗口「Rho 随行研究侧栏」 (Alt+Shift+S)", run: () => { getPlugin()?.zotero?.toggleSidePanel?.(); st.toast("已切换 Zotero 主窗口随行研究侧栏。"); } },
-      { group: "帮助", title: "快捷键与全功能操作指南 (?)", run: () => openShortcutsHelpModal(st) },
+      { group: L("页面", "Page"), title: L("概览", "Overview"), run: () => st.setRoute("overview") },
+      { group: L("页面", "Page"), title: L("工作台（文件 / 表格 / 图表 / 笔记本 / 终稿）", "Studio (Files / Tables / Charts / Notebook / Manuscript)"), run: () => st.setRoute("studio") },
+      { group: L("页面", "Page"), title: L("Zotero 文库（浏览分类、文献、PDF 批注与一键引用）", "Zotero Library (Collections, PDFs & Citations)"), run: () => st.setRoute("library") },
+      { group: L("页面", "Page"), title: L("图谱（发现 / 工作 DAG）", "Graph (Findings & Activity Map)"), run: () => st.setRoute("graph") },
+      { group: L("页面", "Page"), title: L("研究（文献矩阵 / 分支树 / 证据）", "Research (Matrix / Branch Tree / Evidence)"), run: () => st.setRoute("research") },
+      { group: L("页面", "Page"), title: L("技能库与证据包 ZIP", "Skills & Evidence ZIP"), run: () => st.setRoute("skills") },
+      { group: L("页面", "Page"), title: L("审阅中心（DOCX / 分支交接 / 图片批注）", "Review (DOCX / Handoffs / Figures)"), run: () => st.setRoute("review") },
+      { group: L("目录树", "Tree"), title: L("立即同步 Rho-research Zotero 层级分类树", "Sync Rho-research Zotero Collection Tree"), run: () => void getPlugin()?.zotero?.syncCollectionTree?.(true).then((r: any) => { if (r && !r.skipped) st.toast(L(`已同步「${r.rootName}」：${r.projectCount} 项目 / ${r.branchCount} 分支`, `Synced "${r.rootName}": ${r.projectCount} project(s), ${r.branchCount} branch(es)`)); return st.reload({ soft: true }); }) },
+      { group: L("操作", "Action"), title: L("自动寻找并配置本机 Antigravity / Codex / R / Python 路径", "Auto-Detect Antigravity / Codex / R / Python Paths"), run: () => openRuntimeSettingsModal(st) },
+      { group: L("智能体", "Agent"), title: L("直连 Antigravity 智能体 (agy)", "Connect Antigravity Agent (agy)"), run: () => { window.dispatchEvent(new CustomEvent("rho:open-agent-engine", { detail: { engine: "antigravity" } })); } },
+      { group: L("智能体", "Agent"), title: L("直连 Codex 智能体 (codex)", "Connect Codex Agent (codex)"), run: () => { window.dispatchEvent(new CustomEvent("rho:open-agent-engine", { detail: { engine: "codex" } })); } },
+      { group: L("技能", "Skills"), title: L("自动搜索本机软件技能库（Antigravity / Codex / .agents / Claude）", "Search Local Software Skills (Antigravity / Codex / .agents / Claude)"), run: () => st.setRoute("skills") },
+      { group: L("操作", "Action"), title: L("加载完整示例研究文件包（CSV v1/v2、R/Py/JS、SVG、HTML、带修订 DOCX）", "Load Full Sample Research Pack"), run: () => void getPlugin()?.store?.populateSampleResearchPack?.(proj.id, false).then((r: { created: string[]; skipped: string[] }) => { st.toast(L(`已加载示例包：新建 ${r.created.length} 个文件，跳过 ${r.skipped.length} 个已有文件。`, `Sample pack loaded: ${r.created.length} created, ${r.skipped.length} skipped.`)); return st.reload(); }) },
+      { group: L("视图", "View"), title: L("在工作台打开：Zotero 文库", "Open Studio View: Zotero Library"), run: () => { st.openTab({ id: "library", kind: "library", title: L("Zotero 文库", "Zotero Library") }); st.setRoute("studio"); } },
+      { group: L("视图", "View"), title: L("在工作台打开：笔记本与终端", "Open Studio View: Notebook & Shell"), run: () => { st.openTab({ id: "notebook", kind: "notebook", title: L("笔记本与终端", "Notebook & Shell") }); st.setRoute("studio"); } },
+      { group: L("视图", "View"), title: L("在工作台打开：终稿写作", "Open Studio View: Manuscript"), run: () => { st.openTab({ id: "manuscript", kind: "manuscript", title: L("终稿写作", "Manuscript") }); st.setRoute("studio"); } },
+      { group: L("视图", "View"), title: L("在工作台打开：交互图表", "Open Studio View: Charts"), run: () => { st.openTab({ id: "chart", kind: "chart", title: L("交互图表", "Charts") }); st.setRoute("studio"); } },
+      { group: L("视图", "View"), title: L("在工作台打开：文献对比矩阵", "Open Studio View: Matrix"), run: () => { st.openTab({ id: "matrix", kind: "matrix", title: L("对比矩阵", "Matrix") }); st.setRoute("studio"); } },
+      { group: L("面板", "Drawer"), title: L("切换右侧「智能体 / 递归分支」面板 (Ctrl+/)", "Toggle Agent / Branch Drawer (Ctrl+/)"), run: () => { st.drawer = st.drawer === "agent" ? null : "agent"; st.render(); } },
+      { group: L("面板", "Drawer"), title: L("切换右侧「项目笔记」面板", "Toggle Project Notes Drawer"), run: () => { st.drawer = st.drawer === "notes" ? null : "notes"; st.render(); } },
+      { group: L("Zotero 协同", "Zotero"), title: L("切换 Zotero 主窗口「Rho 随行研究侧栏」 (Alt+Shift+S)", "Toggle Zotero Copilot Sidebar (Alt+Shift+S)"), run: () => { getPlugin()?.zotero?.toggleSidePanel?.(); st.toast(L("已切换 Zotero 主窗口随行研究侧栏。", "Toggled Zotero Copilot Sidebar.")); } },
+      { group: L("帮助", "Help"), title: L("快捷键与全功能操作指南 (?)", "Shortcuts & Feature Guide (?)"), run: () => openShortcutsHelpModal(st) },
     );
     for (const f of st.files.slice(0, 60)) {
       cmds.push({ group: "文件", title: f.path, run: () => { st.openFileInStudio(f.path); st.setRoute("studio"); } });
@@ -539,21 +541,21 @@ export function openRuntimeSettingsModal(st: AppState): void {
   const backdrop = el("div", { class: "modal-backdrop", role: "dialog", "aria-modal": "true" });
   const card = el("div", { class: "modal-card wide" });
   const head = el("div", { class: "modal-head" });
-  head.appendChild(el("h3", {}, "运行环境检测与路径自动寻找（Antigravity / Codex / R / Python）"));
-  const closeBtn = el("button", { type: "button", class: "icon-button", title: "关闭" });
+  head.appendChild(el("h3", {}, L("运行环境检测与路径自动寻找（Antigravity / Codex / R / Python）", "Runtimes & Auto-Detect (Antigravity / Codex / R / Python)")));
+  const closeBtn = el("button", { type: "button", class: "icon-button", title: L("关闭", "Close") });
   closeBtn.appendChild(icon("close", 15));
   head.appendChild(closeBtn);
 
   const body = el("div", { class: "modal-body" });
-  const statusLine = el("div", { class: "surface-card", style: "padding:10px 12px;font-size:12.5px;background:var(--color-canvas);" }, "正在自动扫描本机 Antigravity (agy)、Codex、R、Python、Conda 与其他 CLI 智能体路径…");
+  const statusLine = el("div", { class: "surface-card", style: "padding:10px 12px;font-size:12.5px;background:var(--color-canvas);" }, L("正在自动扫描本机 Antigravity (agy)、Codex、R、Python、Conda 与其他 CLI 智能体路径…", "Scanning local Antigravity (agy), Codex, R, Python, Conda, and CLI paths…"));
 
   const mkPickerRow = (label: string, prefKey: string, browseTitle: string, masks: Array<[string, string]>) => {
     const wrap = el("div", { class: "col", style: "gap:5px;" });
     wrap.appendChild(el("label", { class: "field-label" }, label));
     const row = el("div", { class: "row", style: "gap:6px;" });
-    const inp = el("input", { type: "text", class: "mono", style: "flex:1;font-size:12px;", placeholder: "自动探测或手动选择…" }) as HTMLInputElement;
+    const inp = el("input", { type: "text", class: "mono", style: "flex:1;font-size:12px;", placeholder: L("自动探测或手动选择…", "Auto-detected or pick manually…") }) as HTMLInputElement;
     const sel = el("select", { style: "max-width:210px;font-size:12px;", hidden: true }) as HTMLSelectElement;
-    const bBrowse = el("button", { type: "button", class: "small-button" }, "浏览…");
+    const bBrowse = el("button", { type: "button", class: "small-button" }, L("浏览…", "Browse…"));
     bBrowse.addEventListener("click", async () => {
       const p = await plugin?.actions?.pickFile?.(browseTitle, masks);
       if (p) { inp.value = p; plugin?.native?.setPref?.(prefKey, p); st.toast(`已更新路径：${p}`); }
@@ -617,11 +619,11 @@ export function openRuntimeSettingsModal(st: AppState): void {
   body.append(statusLine, agyRow.wrap, codexRow.wrap, rRow.wrap, pyRow.wrap, cliRow.wrap);
 
   const foot = el("div", { class: "modal-foot", style: "justify-content:space-between;" });
-  const bRescan = el("button", { type: "button", class: "verified-btn" }, "自动寻找并覆盖全部路径");
+  const bRescan = el("button", { type: "button", class: "verified-btn" }, L("自动寻找并覆盖全部路径", "Auto-Detect & Fill All"));
   bRescan.addEventListener("click", () => void runScan(true));
   const fRight = el("div", { class: "row", style: "gap:6px;" });
-  const bSave = el("button", { type: "button", class: "primary" }, "保存路径");
-  const bClose = el("button", { type: "button" }, "关闭");
+  const bSave = el("button", { type: "button", class: "primary" }, L("保存路径", "Save Paths"));
+  const bClose = el("button", { type: "button" }, L("关闭", "Close"));
   fRight.append(bSave, bClose);
   foot.append(bRescan, fRight);
   card.append(head, body, foot);
@@ -654,8 +656,8 @@ export function openShortcutsHelpModal(_st: AppState): void {
   const backdrop = el("div", { class: "modal-backdrop", role: "dialog", "aria-modal": "true" });
   const card = el("div", { class: "modal-card wide" });
   const head = el("div", { class: "modal-head" });
-  head.appendChild(el("h3", {}, "Zotero-Rho-research v3.1 快捷键与旗舰功能指南"));
-  const closeBtn = el("button", { type: "button", class: "icon-button", title: "关闭" });
+  head.appendChild(el("h3", {}, L("Zotero-Rho-research v3.2 快捷键与功能指南", "Zotero-Rho-research v3.2 Shortcuts & Guide")));
+  const closeBtn = el("button", { type: "button", class: "icon-button", title: L("关闭", "Close") });
   closeBtn.appendChild(icon("close", 15));
   head.appendChild(closeBtn);
 
@@ -711,7 +713,7 @@ export function openShortcutsHelpModal(_st: AppState): void {
   }
 
   const foot = el("div", { class: "modal-foot" });
-  const okBtn = el("button", { type: "button", class: "primary" }, "开始高效研究");
+  const okBtn = el("button", { type: "button", class: "primary" }, L("开始高效研究", "Got it"));
   foot.appendChild(okBtn);
   card.append(head, body, foot);
   backdrop.appendChild(card);

@@ -22,6 +22,7 @@ export interface ExecutionResult {
   exitCode: number;
   durationMs: number;
   plots: string[];
+  outputFiles?: string[];
   variables: Record<string, string>;
 }
 
@@ -733,6 +734,7 @@ export async function runBuiltinJsCell(
   const logs: string[] = [];
   const variables: Record<string, string> = {};
   const createdPlots: string[] = [];
+  const createdOutputFiles: string[] = [];
   const print = (...args: any[]) => {
     logs.push(
       args
@@ -758,7 +760,8 @@ export async function runBuiltinJsCell(
   const writeFile = async (rel: string, content: string) => {
     if (!context.writeText) throw new Error("当前运行上下文不支持写入文件。");
     await context.writeText(rel, String(content ?? ""));
-    if (/\.(svg|png|jpg|jpeg)$/i.test(rel)) createdPlots.push(rel);
+    if (/\.(svg|png|jpg|jpeg|webp)$/i.test(rel)) createdPlots.push(rel);
+    else if (/\.(csv|tsv|html|htm|md|docx|pdf|json|txt)$/i.test(rel)) createdOutputFiles.push(rel);
   };
 
   try {
@@ -810,6 +813,7 @@ export async function runBuiltinJsCell(
       exitCode: 0,
       durationMs: Date.now() - start,
       plots: createdPlots,
+      outputFiles: createdOutputFiles,
       variables,
     };
   } catch (err: any) {
@@ -819,33 +823,39 @@ export async function runBuiltinJsCell(
       exitCode: 1,
       durationMs: Date.now() - start,
       plots: createdPlots,
+      outputFiles: createdOutputFiles,
       variables,
     };
   }
 }
 
-async function snapshotImageFilesRecursive(rootDir: string): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
+async function snapshotProjectOutputs(rootDir: string): Promise<{ images: Map<string, number>; outputs: Map<string, number> }> {
+  const images = new Map<string, number>();
+  const outputs = new Map<string, number>();
   const scan = async (absDir: string, prefix: string) => {
     for (const k of await listDirSafe(absDir)) {
       const name = PathUtils.filename(k);
       if (!name || name.startsWith(".")) continue;
       const rel = prefix ? `${prefix}/${name}` : name;
-      if (/\.(png|svg|jpg|jpeg|webp)$/i.test(name)) {
-        try {
-          const st = await IOUtils.stat(k);
-          map.set(rel, Number(st.lastModified || 0));
-        } catch {}
-      }
+      const isImg = /\.(png|svg|jpg|jpeg|webp)$/i.test(name);
+      const isOut = /\.(csv|tsv|html|htm|md|docx|pdf|json|txt)$/i.test(name);
+      if (!isImg && !isOut) continue;
+      try {
+        const st = await IOUtils.stat(k);
+        const mtime = Number(st.lastModified || 0);
+        if (isImg) images.set(rel, mtime);
+        else outputs.set(rel, mtime);
+      } catch {}
     }
   };
   await scan(rootDir, "");
-  await scan(PathUtils.join(rootDir, "figures"), "figures");
-  await scan(PathUtils.join(rootDir, "results"), "results");
-  return map;
+  for (const sub of ["figures", "results", "data", "tables", "output", "outputs"]) {
+    await scan(PathUtils.join(rootDir, sub), sub);
+  }
+  return { images, outputs };
 }
 
-/** Tier 2: Execute R or Python cell directly via auto-discovered local interpreter + plot capture. */
+/** Tier 2: Execute R or Python cell directly via auto-discovered local interpreter + plot & output table capture. */
 export async function runLocalKernelCell(
   lang: "r" | "python",
   code: string,
@@ -867,13 +877,14 @@ export async function runLocalKernelCell(
       exitCode: 127,
       durationMs: 0,
       plots: [],
+      outputFiles: [],
       variables: {},
     };
   }
 
   await IOUtils.makeDirectory(projectRoot, { ignoreExisting: true, createAncestors: true });
   await IOUtils.makeDirectory(PathUtils.join(projectRoot, "figures"), { ignoreExisting: true, createAncestors: true });
-  const beforePlots = await snapshotImageFilesRecursive(projectRoot);
+  const beforeSnap = await snapshotProjectOutputs(projectRoot);
   const stamp = Date.now();
   const tmpFile = PathUtils.join(projectRoot, `.rho_cell_${stamp}.${lang === "r" ? "R" : "py"}`);
   const varMarker = "__RHO_VARS__:";
@@ -893,19 +904,28 @@ try(grDevices::dev.off(), silent = TRUE)
 if (file.exists(.rho_first) && file.info(.rho_first)$size < 1600) unlink(.rho_first)
 if (!is.null(.rho_err)) { message(.rho_err); quit(status = 1) }
 .rho_vars <- ls()
-cat("\\n${varMarker}", paste(vapply(.rho_vars, function(nm) paste0(nm, "=", paste(class(get(nm)), collapse="/")), character(1)), collapse="; "), "\\n", sep="")
+.rho_desc <- function(nm) {
+  obj <- get(nm)
+  if (is.data.frame(obj)) return(paste0(nm, "=data.frame(", nrow(obj), "x", ncol(obj), ": ", paste(head(names(obj), 6), collapse=","), ")"))
+  if (is.matrix(obj)) return(paste0(nm, "=matrix(", nrow(obj), "x", ncol(obj), ")"))
+  if (is.numeric(obj) && length(obj) == 1) return(paste0(nm, "=", signif(obj, 5)))
+  paste0(nm, "=", paste(class(obj), collapse="/"), if (length(obj) > 1) paste0("[", length(obj), "]") else "")
+}
+cat("\\n${varMarker}", paste(vapply(.rho_vars, .rho_desc, character(1)), collapse="; "), "\\n", sep="")
 `
       : `# -*- coding: utf-8 -*-
 import os as _rho_os, json as _rj
+_plt = None
+_rho_fig_i = [0]
 try:
     import matplotlib as _mpl
     _mpl.use("Agg")
     import matplotlib.pyplot as _plt
-    _rho_fig_i = [0]
     def _rho_save_show(*a, **kw):
-        _rho_fig_i[0] += 1
-        _p = _rho_os.path.join("figures", f"py_plot_${stamp}_{_rho_fig_i[0]:02d}.png")
-        _plt.savefig(_p, dpi=130, bbox_inches="tight")
+        for _fn in list(_plt.get_fignums()):
+            _rho_fig_i[0] += 1
+            _p = _rho_os.path.join("figures", f"py_plot_${stamp}_{_rho_fig_i[0]:02d}.png")
+            _plt.figure(_fn).savefig(_p, dpi=130, bbox_inches="tight")
         _plt.close("all")
     _plt.show = _rho_save_show
 except Exception:
@@ -913,7 +933,28 @@ except Exception:
 
 ${code}
 
-_rv = {k: type(v).__name__ for k, v in list(globals().items()) if not k.startswith('_') and k not in ('json',)}
+try:
+    if _plt is not None and _plt.get_fignums():
+        _plt.show()
+except Exception:
+    pass
+
+def _rho_fmt_v(v):
+    t = type(v).__name__
+    if hasattr(v, "shape") and hasattr(v, "columns"):
+        cols = ",".join(str(c) for c in list(v.columns)[:6])
+        return f"{t}({v.shape[0]}x{v.shape[1]}: {cols})"
+    if hasattr(v, "shape"):
+        return f"{t}{tuple(v.shape)}"
+    if isinstance(v, (int, float, bool)):
+        return repr(v)
+    if isinstance(v, str):
+        return repr(v[:48])
+    if isinstance(v, (list, tuple, dict, set)):
+        return f"{t}(len={len(v)})"
+    return t
+
+_rv = {k: _rho_fmt_v(v) for k, v in list(globals().items()) if not k.startswith('_') and k not in ('json',)}
 print("\\n${varMarker}" + _rj.dumps(_rv, ensure_ascii=False))
 `;
 
@@ -921,11 +962,17 @@ print("\\n${varMarker}" + _rj.dumps(_rv, ensure_ascii=False))
   try {
     const args = lang === "r" ? ["--vanilla", tmpFile] : [tmpFile];
     const res = await execSubprocessRaw(exe, args, projectRoot, { trackActive: true, timeoutMs: 180000 });
-    const afterPlots = await snapshotImageFilesRecursive(projectRoot);
+    const afterSnap = await snapshotProjectOutputs(projectRoot);
     const plots: string[] = [];
-    for (const [rel, mtime] of afterPlots) {
-      if (!beforePlots.has(rel) || beforePlots.get(rel) !== mtime) {
+    for (const [rel, mtime] of afterSnap.images) {
+      if (!beforeSnap.images.has(rel) || beforeSnap.images.get(rel) !== mtime) {
         plots.push(rel);
+      }
+    }
+    const outputFiles: string[] = [];
+    for (const [rel, mtime] of afterSnap.outputs) {
+      if (!beforeSnap.outputs.has(rel) || beforeSnap.outputs.get(rel) !== mtime) {
+        outputFiles.push(rel);
       }
     }
     const variables: Record<string, string> = {};
@@ -945,7 +992,7 @@ print("\\n${varMarker}" + _rj.dumps(_rv, ensure_ascii=False))
         }
       }
     }
-    return { ...res, stdout: cleanStdout, plots, variables };
+    return { ...res, stdout: cleanStdout, plots, outputFiles, variables };
   } finally {
     try {
       await IOUtils.remove(tmpFile, { ignoreAbsent: true });

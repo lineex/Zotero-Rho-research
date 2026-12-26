@@ -3,7 +3,7 @@ declare const Zotero: any;
 export const ADDON_ID = "rho-zotero@yulab-smu.top";
 export const ADDON_REF = "zoteroRhoResearch";
 export const ADDON_NAME = "Zotero-Rho-research";
-export const ADDON_VERSION = "3.1.0";
+export const ADDON_VERSION = "3.3.0";
 export const ADDON_HOMEPAGE = "https://github.com/lineex/Zotero-Rho-research";
 export const PREFS_PREFIX = "extensions.zotero.rhoZotero";
 export const BRIDGE_BASE_URL = "http://127.0.0.1:23119/rho-research";
@@ -17,6 +17,9 @@ export const ICON_48 = `chrome://${ADDON_REF}/content/icons/icon-48.png`;
 export const PREF_KEYS = {
   openMode: `${PREFS_PREFIX}.openMode`,
   uiLang: `${PREFS_PREFIX}.uiLang`,
+  rootCollectionName: `${PREFS_PREFIX}.rootCollectionName`,
+  rootCollectionKey: `${PREFS_PREFIX}.rootCollectionKey`,
+  autoSyncCollectionTree: `${PREFS_PREFIX}.autoSyncCollectionTree`,
   includeAnnotations: `${PREFS_PREFIX}.includeAnnotations`,
   includeNotes: `${PREFS_PREFIX}.includeNotes`,
   includeAttachmentPaths: `${PREFS_PREFIX}.includeAttachmentPaths`,
@@ -53,6 +56,9 @@ export type UiLang = "auto" | "en" | "zh";
 export interface PluginSettings {
   openMode: OpenMode;
   uiLang: UiLang;
+  rootCollectionName: string;
+  rootCollectionKey: string;
+  autoSyncCollectionTree: boolean;
   includeAnnotations: boolean;
   includeNotes: boolean;
   includeAttachmentPaths: boolean;
@@ -95,13 +101,33 @@ export function setPref(key: string, value: string | number | boolean): void {
   Zotero.Prefs.set(key, value, true);
 }
 
+export function getEffectiveUiLang(): "zh" | "en" {
+  const raw = String(getPref(PREF_KEYS.uiLang, "zh") || "zh").toLowerCase();
+  if (raw === "en") return "en";
+  if (raw === "zh") return "zh";
+  try {
+    const appLoc = String(
+      (globalThis as any)?.Services?.locale?.appLocaleAsBCP47 ||
+        (typeof Zotero !== "undefined" ? Zotero?.locale : "") ||
+        (globalThis as any)?.navigator?.language ||
+        "zh-CN",
+    ).toLowerCase();
+    return appLoc.startsWith("zh") ? "zh" : "en";
+  } catch {
+    return "zh";
+  }
+}
+
 export function getSettings(): PluginSettings {
   const modeRaw = String(getPref(PREF_KEYS.openMode, "tab"));
-  const langRaw = String(getPref(PREF_KEYS.uiLang, "auto"));
+  const langRaw = String(getPref(PREF_KEYS.uiLang, "zh") || "zh").toLowerCase();
   const fmtRaw = String(getPref(PREF_KEYS.citeKeyFormat, "authorYear"));
   return {
     openMode: modeRaw === "window" ? "window" : "tab",
-    uiLang: "zh",
+    uiLang: langRaw === "en" || langRaw === "auto" ? (langRaw as UiLang) : "zh",
+    rootCollectionName: String(getPref(PREF_KEYS.rootCollectionName, "Rho-research") || "Rho-research").trim() || "Rho-research",
+    rootCollectionKey: String(getPref(PREF_KEYS.rootCollectionKey, "") || "").trim(),
+    autoSyncCollectionTree: Boolean(getPref(PREF_KEYS.autoSyncCollectionTree, true)),
     includeAnnotations: Boolean(getPref(PREF_KEYS.includeAnnotations, true)),
     includeNotes: Boolean(getPref(PREF_KEYS.includeNotes, true)),
     includeAttachmentPaths: Boolean(getPref(PREF_KEYS.includeAttachmentPaths, true)),

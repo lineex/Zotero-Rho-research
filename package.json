@@ -1,9 +1,9 @@
 {
   "name": "zotero-rho-research",
   "type": "module",
-  "version": "3.1.0",
+  "version": "3.3.0",
   "private": true,
-  "description": "零依赖纯原生 Zotero 7–11 科研工作台，完整复刻 Rho 布局与核心工作流：多项目与源目录、32 层递归研究分支与 SHA-256 交接、原生 DOCX 修订审阅与版本回滚、Zotero CSL 终稿写作与 3 秒磁盘同步、CSV 表格 Diff 与统计、交互图表选区绑定、PDF 证据与图片区域批注、工作 DAG 图谱、技能库审计与可复现证据包 ZIP。",
+  "description": "零依赖纯原生中英双语 Zotero 7–11 科研工作台：Rho-research 多级分类树自动同步、脚本直接运行与结果捕获、表格列/行偏离解剖、图片拖拽局部放大联动 AI、Antigravity/Codex 智能体直连、32 层递归研究分支、原生 DOCX 修订审阅、Zotero CSL 终稿写作与可复现证据包 ZIP。",
   "config": {
     "addonName": "Zotero-Rho-research",
     "addonID": "rho-zotero@yulab-smu.top",

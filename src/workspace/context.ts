@@ -4,6 +4,7 @@ import {
   parseExtraIdentifiers,
 } from "../core/index";
 import type { ProjectFileEntry, ResearchProject, WorkspaceData } from "../runtime/store";
+import { L, relativeTimeLabel } from "./i18n";
 
 declare const Components: any;
 
@@ -107,6 +108,14 @@ export interface ActiveEditorTarget {
   projId: string;
 }
 
+export interface AnalysisContextItem {
+  id: string;
+  kind: "run" | "table" | "column" | "row" | "chart" | "figure" | "region";
+  title: string;
+  filePath?: string;
+  detail: string;
+}
+
 export interface AppState {
   ws: WorkspaceData | null;
   files: ProjectFileEntry[];
@@ -133,6 +142,8 @@ export interface AppState {
   activeSkillId: string | null;
   answerIndex: number;
   selectedDataRows: Array<Record<string, string>>;
+  analysisContext: AnalysisContextItem[];
+  pinAnalysisContext: (item: Omit<AnalysisContextItem, "id">, opts?: { openAgent?: boolean; prefillPrompt?: string }) => void;
   leftTabs: StudioTab[];
   rightTabs: StudioTab[];
   activeLeftTab: string;
@@ -241,17 +252,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export function relativeTimeZh(iso: string): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "";
-  const min = Math.max(0, Math.round((Date.now() - t) / 60000));
-  if (min < 1) return "刚刚";
-  if (min < 60) return `${min}分钟前`;
-  const hr = Math.round(min / 60);
-  if (hr < 24) return `${hr}小时前`;
-  const day = Math.round(hr / 24);
-  if (day < 30) return `${day}天前`;
-  const d = new Date(t);
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
+  return relativeTimeLabel(iso);
 }
 
 const HUES = ["moss", "iris", "sky", "clay", "rose"] as const;
@@ -271,7 +272,7 @@ export function projectInitials(name: string): string {
 }
 
 export function shortFolderLabel(proj: ResearchProject): string {
-  if (!proj.folderPath) return "Zotero 原生托管工作区";
+  if (!proj.folderPath) return L("Zotero 原生托管工作区", "Zotero Managed Workspace");
   const parts = proj.folderPath.replace(/\\/g, "/").split("/").filter(Boolean);
   return parts.length > 2 ? `…/${parts.slice(-2).join("/")}` : proj.folderPath;
 }
@@ -347,10 +348,20 @@ export function resolveProjectItemKeys(proj: ResearchProject): string[] {
   const z = getZotero();
   const keys = new Set<string>(proj.itemKeys || []);
   const libID = z?.Libraries?.userLibraryID;
-  for (const colKey of proj.collectionKeys || []) {
+  const colKeys = new Set<string>(proj.collectionKeys || []);
+  if (proj.zoteroCollectionKey) colKeys.add(proj.zoteroCollectionKey);
+  for (const br of proj.branches || []) {
+    if (br.status !== "trashed" && br.zoteroCollectionKey) {
+      colKeys.add(br.zoteroCollectionKey);
+    }
+    for (const k of br.itemKeys || []) {
+      if (k) keys.add(k);
+    }
+  }
+  for (const colKey of colKeys) {
     try {
       const col = z?.Collections?.getByLibraryAndKey?.(libID, colKey);
-      if (!col) continue;
+      if (!col || col.deleted) continue;
       for (const item of col.getChildItems?.(false) || []) {
         if (item && !item.deleted && item.isRegularItem?.()) keys.add(item.key);
       }
@@ -588,16 +599,16 @@ export function renderSafeMarkdown(target: HTMLElement, md: string): void {
             : null;
     const wrap = el("div", { class: "md-code-block" });
     const head = el("div", { class: "md-code-head" });
-    head.appendChild(el("span", { class: "md-code-lang" }, normLang || "代码"));
+    head.appendChild(el("span", { class: "md-code-lang" }, normLang || L("代码", "code")));
     const acts = el("div", { class: "md-code-acts" });
-    const bCopy = el("button", { type: "button", class: "small-button" }, "复制");
+    const bCopy = el("button", { type: "button", class: "small-button" }, L("复制", "Copy"));
     bCopy.addEventListener("click", () => {
       copyText(codeText);
-      showInlineToast("已复制代码块内容。");
+      showInlineToast(L("已复制代码块内容。", "Code block copied."));
     });
     acts.appendChild(bCopy);
     if (runLang) {
-      const bRun = el("button", { type: "button", class: "small-button verified-btn", title: "将此代码块送入多单元交互笔记本运行" }, "▶ 送入笔记本运行");
+      const bRun = el("button", { type: "button", class: "small-button verified-btn", title: L("将此代码块送入多单元交互笔记本运行", "Send this block to the interactive notebook") }, L("▶ 送入笔记本运行", "▶ Run in Notebook"));
       bRun.addEventListener("click", () => {
         window.dispatchEvent(new CustomEvent("rho:send-to-notebook", { detail: { lang: runLang, code: codeText } }));
       });
@@ -684,7 +695,7 @@ export function renderSafeMarkdown(target: HTMLElement, md: string): void {
 
 export async function createStandaloneZoteroNote(title: string, bodyText: string): Promise<void> {
   const z = getZotero();
-  if (!z?.Item) { showInlineToast("未连接到 Zotero 数据库，无法保存笔记。"); return; }
+  if (!z?.Item) { showInlineToast(L("未连接到 Zotero 数据库，无法保存笔记。", "Not connected to Zotero database.")); return; }
   try {
     const note = new z.Item("note");
     note.libraryID = z.Libraries.userLibraryID;
@@ -692,15 +703,15 @@ export async function createStandaloneZoteroNote(title: string, bodyText: string
     const safeB = bodyText.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     note.setNote(`<h1>${safeT}</h1><pre style="white-space:pre-wrap;font-family:inherit;">${safeB}</pre>`);
     await note.saveTx();
-    showInlineToast("已保存为 Zotero 独立笔记。");
+    showInlineToast(L("已保存为 Zotero 独立笔记。", "Saved as a standalone Zotero note."));
   } catch (err) {
-    showInlineToast(`保存笔记失败：${err}`);
+    showInlineToast(L(`保存笔记失败：${err}`, `Failed to save note: ${err}`));
   }
 }
 
 export async function openEvidenceInZotero(ev: EvidenceEntry): Promise<void> {
   const z = getZotero();
-  if (!z) { showInlineToast("未连接到 Zotero。"); return; }
+  if (!z) { showInlineToast(L("未连接到 Zotero。", "Not connected to Zotero.")); return; }
   try {
     const libID = z.Libraries.userLibraryID;
     let attID = ev.attachmentID;
@@ -717,7 +728,7 @@ export async function openEvidenceInZotero(ev: EvidenceEntry): Promise<void> {
       if (item) z.getActiveZoteroPane?.()?.selectItem?.(item.id);
     }
   } catch (err) {
-    showInlineToast(`打开 PDF 失败：${err}`);
+    showInlineToast(L(`打开 PDF 失败：${err}`, `Failed to open PDF: ${err}`));
   }
 }
 

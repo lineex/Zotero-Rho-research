@@ -11,7 +11,7 @@
 <body>
   <div id="app" class="application">
     <div class="app-body">
-      <!-- 左侧导航栏（完全复刻 Rho 244px chrome 侧栏） -->
+      <!-- 左侧项目与文件导航栏（244px） -->
       <aside id="project-nav" class="project-nav" aria-label="项目导航">
         <div class="side-head">
           <button id="btn-brand-home" type="button" class="brand" title="返回所有项目">
@@ -35,8 +35,8 @@
         <div class="navigation-footer">
           <button id="btn-settings-tools" type="button" class="nav-row nav-tools-trigger" aria-expanded="false" aria-haspopup="menu">
             <span id="ico-tools" class="nav-ico-svg"></span>
-            <span class="nav-row-name">设置与工具</span>
-            <span id="tools-count" class="nav-tools-badge">13</span>
+            <span id="settings-tools-label" class="nav-row-name">设置与工具</span>
+            <span id="tools-count" class="nav-tools-badge">中文</span>
             <span id="ico-tools-caret" class="nav-tools-caret"></span>
           </button>
           <div class="nav-status">
@@ -55,7 +55,7 @@
           <button id="btn-toggle-nav" type="button" class="icon-button" title="收起/展开侧栏" aria-expanded="true"></button>
 
           <div id="topbar-home-crumb" class="topbar-crumb" hidden>
-            <span class="location-name">项目</span>
+            <span id="topbar-home-label" class="location-name">项目</span>
           </div>
 
           <nav id="place-tabs" class="place-tabs" aria-label="项目页面" hidden>

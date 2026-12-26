@@ -1,6 +1,7 @@
 import { getSettings } from "./constants";
 import { buildCitationKey, escapeHtml, extractYear, stripHtmlToText } from "./core/index";
 import type { ResearchProject } from "./runtime/store";
+import { isInternalCollectionSync } from "./zoteroCollectionSync";
 
 declare const Zotero: any;
 
@@ -469,6 +470,7 @@ export function registerZoteroNotifier(onChanged: () => void): void {
   try {
     const observer = {
       notify: (_event: string, _type: string, _ids: Array<number | string>) => {
+        if (isInternalCollectionSync()) return;
         fullTextMemCache.clear();
         if (notifierTimer) clearTimeout(notifierTimer);
         notifierTimer = setTimeout(() => {

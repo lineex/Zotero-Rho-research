@@ -29,10 +29,18 @@
       <menulist id="rho-pref-lang" preference="extensions.zotero.rhoZotero.uiLang">
         <menupopup>
           <menuitem value="zh" label="简体中文" />
+          <menuitem value="en" label="English" />
           <menuitem value="auto" data-l10n-id="zoteroRhoResearch-prefs-lang-auto" />
         </menupopup>
       </menulist>
+
+      <html:label for="rho-pref-root-collection" data-l10n-id="zoteroRhoResearch-prefs-root-collection-label"></html:label>
+      <html:div class="rho-pref-row">
+        <html:input type="text" id="rho-pref-root-collection" class="rho-pref-input" preference="extensions.zotero.rhoZotero.rootCollectionName" placeholder="Rho-research" />
+        <button id="rho-pref-sync-tree-btn" data-l10n-id="zoteroRhoResearch-prefs-sync-tree-now" />
+      </html:div>
     </html:div>
+    <checkbox id="rho-pref-auto-sync-tree" preference="extensions.zotero.rhoZotero.autoSyncCollectionTree" data-l10n-id="zoteroRhoResearch-prefs-auto-sync-tree" />
     <checkbox id="rho-pref-show-pane" preference="extensions.zotero.rhoZotero.showItemPane" data-l10n-id="zoteroRhoResearch-prefs-show-item-pane" />
     <checkbox id="rho-pref-show-column" preference="extensions.zotero.rhoZotero.showCustomColumn" data-l10n-id="zoteroRhoResearch-prefs-show-custom-column" />
     <checkbox id="rho-pref-show-toolbar" preference="extensions.zotero.rhoZotero.showToolbarButton" data-l10n-id="zoteroRhoResearch-prefs-show-toolbar" />

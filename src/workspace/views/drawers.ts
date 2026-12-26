@@ -11,14 +11,12 @@ import type { ExternalSkillInfo } from "../../runtime/skillDiscovery";
 import type { ResearchProject } from "../../runtime/store";
 import {
   AppState,
-  BRANCH_STATUS_ZH,
   createStandaloneZoteroNote,
   el,
   getPlugin,
-  HANDOFF_STATUS_ZH,
-  relativeTimeZh,
   renderSafeMarkdown,
 } from "../context";
+import { branchStatusLabel, handoffStatusLabel, L, relativeTimeLabel } from "../i18n";
 import { icon } from "../icons";
 import { modalForm, modalPrompt, openRuntimeSettingsModal } from "../modal";
 
@@ -29,6 +27,14 @@ let codexSandboxSel: "workspace-write" | "read-only" = "workspace-write";
 let cachedRuntimeProbe: any = null;
 let runtimeProbeStarted = false;
 const mountedExternalSkills = new Map<string, ExternalSkillInfo>();
+let draftComposerText = "";
+
+if (typeof window !== "undefined") {
+  window.addEventListener("rho:prefill-agent-prompt", (ev: any) => {
+    const p = String(ev?.detail?.prompt || "").trim();
+    if (p) draftComposerText = p;
+  });
+}
 
 const SOURCE_APP_BADGE: Record<string, string> = {
   antigravity: "Antigravity",
@@ -62,16 +68,16 @@ function renderNotesDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
   drawerEl.textContent = "";
 
   const head = el("div", { class: "drawer-head" });
-  head.append(icon("document", 16), el("strong", { style: "margin-right:auto;" }, "项目笔记"));
+  head.append(icon("document", 16), el("strong", { style: "margin-right:auto;" }, L("项目笔记", "Project Notes")));
 
-  const btnCite = el("button", { type: "button", class: "small-button" }, "引用");
-  const btnSyncZotero = el("button", { type: "button", class: "small-button verified-btn", title: "幂等双向同步到同一条 Zotero 独立笔记（#Rho研究同步，不重复建条）" }, proj.syncedNoteKey ? "更新 Zotero" : "同步 Zotero");
+  const btnCite = el("button", { type: "button", class: "small-button" }, L("引用", "Cite"));
+  const btnSyncZotero = el("button", { type: "button", class: "small-button verified-btn", title: L("幂等双向同步到同一条 Zotero 独立笔记（#Rho研究同步，不重复建条）", "Idempotently sync to a single linked Zotero note") }, proj.syncedNoteKey ? L("更新 Zotero", "Update Note") : L("同步 Zotero", "Sync Zotero"));
   const modeGrp = el("div", { class: "seg-group" });
-  const bRead = el("button", { type: "button", class: `seg-btn${st.notesMode === "read" ? " active" : ""}` }, "阅读");
-  const bEdit = el("button", { type: "button", class: `seg-btn${st.notesMode === "edit" ? " active" : ""}` }, "编辑");
+  const bRead = el("button", { type: "button", class: `seg-btn${st.notesMode === "read" ? " active" : ""}` }, L("阅读", "Read"));
+  const bEdit = el("button", { type: "button", class: `seg-btn${st.notesMode === "edit" ? " active" : ""}` }, L("编辑", "Edit"));
   modeGrp.append(bRead, bEdit);
 
-  const btnClose = el("button", { type: "button", class: "icon-button", title: "收起笔记" });
+  const btnClose = el("button", { type: "button", class: "icon-button", title: L("收起笔记", "Close Notes") });
   btnClose.appendChild(icon("close", 15));
   btnClose.addEventListener("click", () => { st.drawer = null; st.render(); });
 
@@ -81,10 +87,10 @@ function renderNotesDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
   const ta = el("textarea", {
     class: "code-editor",
     style: "flex:1;padding:14px 16px;font-family:var(--font-ui);font-size:13.5px;line-height:1.6;",
-    placeholder: "记录项目研究思路、决策与待办（自动保存至 project-notes.md）…",
+    placeholder: L("记录项目研究思路、决策与待办（自动保存至 project-notes.md）…", "Write project notes, decisions, and tasks (auto-saved to project-notes.md)…"),
   }) as HTMLTextAreaElement;
   ta.value = proj.projectNotes || "";
-  st.registerEditor(ta, "项目笔记", proj.id);
+  st.registerEditor(ta, L("项目笔记", "Project Notes"), proj.id);
 
   const mdView = el("div", { class: "ms-preview", style: "flex:1;border:0;padding:14px 18px 40px;" });
   renderSafeMarkdown(mdView, ta.value);
@@ -121,16 +127,16 @@ function renderNotesDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
   });
 
   let timer: number | null = null;
-  const savePill = el("span", { style: "font-size:11px;color:var(--color-meta);padding:4px 14px;border-top:1px solid var(--color-divider);" }, "自动保存 · project-notes.md");
+  const savePill = el("span", { style: "font-size:11px;color:var(--color-meta);padding:4px 14px;border-top:1px solid var(--color-divider);" }, L("自动保存 · project-notes.md", "Auto-save · project-notes.md"));
   ta.addEventListener("input", () => {
-    savePill.textContent = "保存中…";
+    savePill.textContent = L("保存中…", "Saving…");
     if (timer) window.clearTimeout(timer);
     timer = window.setTimeout(async () => {
       try {
         await plugin?.store?.updateProjectMeta?.(proj.id, { projectNotes: ta.value });
-        savePill.textContent = "已保存到 project-notes.md";
+        savePill.textContent = L("已保存到 project-notes.md", "Saved to project-notes.md");
       } catch (err) {
-        savePill.textContent = `保存失败：${err}`;
+        savePill.textContent = L(`保存失败：${err}`, `Save failed: ${err}`);
       }
     }, 450);
   });
@@ -156,11 +162,30 @@ async function runOfflineSlashCommand(raw: string, proj: ResearchProject, st: Ap
       "- `/cite <关键词>` — 检索已关联文献并生成引用键列表",
       "- `/extract` — 离线从关联文献 PDF 全文 + 摘要自动抽取对比矩阵空白项",
       "- `/audit` — 核查终稿中所有 `[@citeKey]` 引用的完整性与未引用文献",
+      "- `/analyze` — 对当前固定的代码结果 / 表格列与选定行 / 图表点位 / 图片框选区域生成离线结构化解读",
       "- `/skills <关键词>` — 自动搜索本机 Antigravity / Codex / .agents / Claude 已安装技能",
       "- `/code` — 生成一段可一键点击「▶ 送入笔记本运行」的统计分析代码块",
       "- `/sample` — 一键加载完整示例研究文件包",
       "- 也可键入 `/技能名` 或点击「搜索软件技能」挂载 Antigravity / Codex 技能，并直接切换 **Antigravity (agy) / Codex / AI API** 执行。",
     ].join("\n");
+  }
+  if (head === "/analyze") {
+    const ctxItems = st.analysisContext || [];
+    const selRows = st.selectedDataRows || [];
+    if (!ctxItems.length && !selRows.length) {
+      return "当前尚未固定任何分析对象。可在：\n- **代码编辑器 / 笔记本** 点击「✨ AI 解读结果」\n- **数据表格** 点击任意**列头**或**数据行**，再点「✨ AI 解读此列 / 所选部分」\n- **交互图表 / 图片批注** 点选数据点或**拖拽框选局部区域**，再点「✨ AI 解读此区域」\n固定后再次执行 `/analyze`，或直接切换 **Antigravity / Codex / AI API** 深度解读！";
+    }
+    const out: string[] = ["### 离线结构化结果解读摘要（零依赖）"];
+    for (const item of ctxItems) {
+      out.push(`\n#### [${item.kind.toUpperCase()}] ${item.title}${item.filePath ? `（\`${item.filePath}\`）` : ""}`);
+      out.push(item.detail);
+    }
+    if (selRows.length) {
+      out.push(`\n#### 已绑定数据行（共 ${selRows.length} 行）`);
+      out.push("```json\n" + JSON.stringify(selRows.slice(0, 12), null, 2) + "\n```");
+    }
+    out.push("\n> 提示：以上精确切片已绑定至右侧智能体上下文。直接切换上方引擎为 **Antigravity / Codex / AI API** 并提问（例如「解释此异常点与组间统计意义」），AI 将基于完全一致的数值与本地图像路径进行深度解读。");
+    return out.join("\n");
   }
   if (head === "/skills") {
     const q = parts.slice(1).join(" ");
@@ -506,41 +531,41 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
   const activeBr = proj.branches.find((b) => b.id === st.activeBranchId) || proj.branches[0];
 
   const head = el("div", { class: "drawer-head" });
-  const sel = el("select", { class: "drawer-branch-sel", title: "切换对话分支" }) as HTMLSelectElement;
+  const sel = el("select", { class: "drawer-branch-sel", title: L("切换对话分支", "Switch Branch") }) as HTMLSelectElement;
   for (const { branch, depth } of flat) {
     const indent = depth > 0 ? `${"　".repeat(Math.min(depth, 6))}↳ ` : "";
-    const opt = el("option", { value: branch.id }, `${indent}${branch.title}（${BRANCH_STATUS_ZH[branch.status] || branch.status}）`);
+    const opt = el("option", { value: branch.id }, `${indent}${branch.title} (${branchStatusLabel(branch.status)})`);
     if (branch.id === activeBr?.id) opt.selected = true;
     sel.appendChild(opt);
   }
   sel.addEventListener("change", () => { st.activeBranchId = sel.value; st.render(); });
 
-  const btnSpawn = el("button", { type: "button", class: "icon-button", title: "从当前分支派生子分支" });
+  const btnSpawn = el("button", { type: "button", class: "icon-button", title: L("从当前分支派生子分支", "Spawn Sub-branch") });
   btnSpawn.appendChild(icon("research", 15));
   btnSpawn.addEventListener("click", async () => {
     if (!activeBr) return;
     const res = await modalForm({
-      title: `派生子分支（父级：${activeBr.title}）`,
-      note: `递归分支最多支持 ${BRANCH_LIMITS.maxDepth} 层，自动冻结当前父级上下文 SHA-256 快照。`,
+      title: L(`派生子分支（父级：${activeBr.title}）`, `Spawn Sub-branch (Parent: ${activeBr.title})`),
+      note: L(`递归分支最多支持 ${BRANCH_LIMITS.maxDepth} 层，自动冻结当前父级上下文 SHA-256 快照并同步至 Zotero 子分类。`, `Up to ${BRANCH_LIMITS.maxDepth} levels. Freezes a SHA-256 parent context snapshot & creates a Zotero subcollection.`),
       fields: [
-        { key: "title", label: "子分支标题", placeholder: "例如：敏感性分析验证", required: true },
-        { key: "goal", label: "分支目标", type: "textarea", placeholder: "说明此子分支要验证的问题或假设…" },
+        { key: "title", label: L("子分支标题", "Sub-branch Title"), placeholder: L("例如：敏感性分析验证", "e.g., Sensitivity Analysis"), required: true },
+        { key: "goal", label: L("分支目标", "Branch Goal"), type: "textarea", placeholder: L("说明此子分支要验证的问题或假设…", "Describe what this sub-branch investigates…") },
       ],
-      submitLabel: "创建子分支",
+      submitLabel: L("创建子分支", "Create Sub-branch"),
     });
     if (!res) return;
     try {
       const lastMsgId = activeBr.messages[activeBr.messages.length - 1]?.id ?? null;
       const br = await plugin?.store?.addBranch?.(proj.id, res.title.trim(), activeBr.id, res.goal.trim(), lastMsgId);
       if (br) st.activeBranchId = br.id;
-      st.toast("已创建子分支并冻结父级上下文快照。");
+      st.toast(L("已创建子分支并冻结父级上下文快照。", "Created sub-branch with parent SHA-256 snapshot."));
       await st.reload();
     } catch (err) {
-      st.showError(`创建子分支失败：${err}`);
+      st.showError(L(`创建子分支失败：${err}`, `Failed to create sub-branch: ${err}`));
     }
   });
 
-  const btnClose = el("button", { type: "button", class: "icon-button", title: "关闭智能体面板" });
+  const btnClose = el("button", { type: "button", class: "icon-button", title: L("关闭智能体面板", "Close Agent Drawer") });
   btnClose.appendChild(icon("close", 15));
   btnClose.addEventListener("click", () => { st.drawer = null; st.render(); });
 
@@ -613,38 +638,38 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
 
   if (activeBr.handoffs?.length) {
     const inbox = el("div", { class: "surface-card col", style: "padding:9px 11px;gap:6px;" });
-    inbox.appendChild(el("strong", { style: "font-size:12px;" }, `父级收件箱（${activeBr.handoffs.length}）`));
+    inbox.appendChild(el("strong", { style: "font-size:12px;" }, L(`父级收件箱（${activeBr.handoffs.length}）`, `Parent Inbox (${activeBr.handoffs.length})`)));
     for (const ho of activeBr.handoffs) {
       const hc = el("div", { class: "clip-card", style: "padding:8px 10px;" });
       const top = el("div", { class: "row", style: "justify-content:space-between;" });
       const rBadges = el("div", { class: "row", style: "gap:4px;" });
-      const stBadge = el("span", { class: "pill" }, "校验中…");
+      const stBadge = el("span", { class: "pill" }, L("校验中…", "Checking…"));
       rBadges.append(
-        el("span", { class: `pill ${ho.decision === "accepted" ? "pill-ok" : ho.decision === "revision_requested" ? "pill-err" : "pill-warn"}` }, HANDOFF_STATUS_ZH[ho.decision] || ho.decision),
+        el("span", { class: `pill ${ho.decision === "accepted" ? "pill-ok" : ho.decision === "revision_requested" ? "pill-err" : "pill-warn"}` }, handoffStatusLabel(ho.decision)),
         stBadge,
       );
       top.append(el("strong", { style: "font-size:12px;" }, ho.fromBranchTitle), rBadges);
       void plugin?.store?.checkHandoffStale?.(proj.id, ho).then((r: { stale: boolean; reasons: string[] }) => {
         stBadge.className = `pill ${r.stale ? "pill-err" : "pill-ok"}`;
-        stBadge.textContent = r.stale ? "已过期" : "SHA-256 有效";
+        stBadge.textContent = r.stale ? L("已过期", "Stale") : L("SHA-256 有效", "SHA-256 Valid");
         if (r.reasons?.length) stBadge.title = r.reasons.join("\n");
       });
       hc.append(top, el("div", { style: "font-size:12px;" }, ho.summary));
       if (ho.decision === "pending") {
         const br = el("div", { class: "row" });
-        const bAcc = el("button", { type: "button", class: "small-button verified-btn" }, "接纳结果");
+        const bAcc = el("button", { type: "button", class: "small-button verified-btn" }, L("接纳结果", "Accept"));
         bAcc.addEventListener("click", async () => {
-          const note = await modalPrompt("接纳结果", "审阅意见（可选，留空直接接纳）", "核验通过");
+          const note = await modalPrompt(L("接纳结果", "Accept Handoff"), L("审阅意见（可选）", "Review note (optional)"), L("核验通过", "Verified"));
           await plugin?.store?.reviewBranchHandoff?.(proj.id, activeBr.id, ho.id, "accepted", note || "");
-          st.toast("已接纳子分支结果。");
+          st.toast(L("已接纳子分支结果。", "Accepted handoff."));
           await st.reload();
         });
-        const bRev = el("button", { type: "button", class: "small-button danger-btn" }, "要求修改");
+        const bRev = el("button", { type: "button", class: "small-button danger-btn" }, L("要求修改", "Request Changes"));
         bRev.addEventListener("click", async () => {
-          const note = await modalPrompt("要求修改", "请说明需修改或核查的内容", "", "例如：补充缺失值敏感性分析");
+          const note = await modalPrompt(L("要求修改", "Request Changes"), L("请说明需修改或核查的内容", "Describe requested changes"), "", L("例如：补充缺失值敏感性分析", "e.g., Add missing-data sensitivity check"));
           if (!note) return;
           await plugin?.store?.reviewBranchHandoff?.(proj.id, activeBr.id, ho.id, "revision_requested", note);
-          st.toast("已退回并要求修改。");
+          st.toast(L("已退回并要求修改。", "Changes requested."));
           await st.reload();
         });
         br.append(bAcc, bRev);
@@ -661,35 +686,38 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
     icoBox.appendChild(icon("prompt", 22));
     hero.append(
       icoBox,
-      el("strong", { style: "color:var(--color-ink);font-size:15px;" }, `在「${proj.name}」中探索与执行`),
-      el("span", {}, "现已支持原生直连本机 Antigravity (agy) 与 OpenAI Codex 智能体，自动搜索并挂载对应软件中的 SKILL.md 技能；同时内置流式 AI API 与离线指令（/help、/skills、/stat、/extract、/audit）。"),
+      el("strong", { style: "color:var(--color-ink);font-size:15px;" }, L(`在「${proj.name}」中探索与执行`, `Explore in "${proj.name}"`)),
+      el("span", {}, L(
+        "现已支持原生直连本机 Antigravity (agy) 与 OpenAI Codex 智能体，自动搜索并挂载对应软件中的 SKILL.md 技能；同时内置流式 AI API 与离线指令（/help、/skills、/stat、/extract、/audit）。",
+        "Connect directly to local Antigravity (agy), OpenAI Codex, streaming AI APIs, or offline research commands (/help, /skills, /stat, /extract, /audit).",
+      )),
     );
     body.appendChild(hero);
   } else {
     for (const m of activeBr.messages) {
       const b = el("div", { class: "msg-bubble", "data-role": m.role });
-      const roleZh = m.role === "user" ? "我" : m.role === "assistant" ? "智能体" : "研究笔记";
+      const roleLbl = m.role === "user" ? L("我", "You") : m.role === "assistant" ? L("智能体", "Agent") : L("研究笔记", "Note");
       const meta = el("div", { class: "msg-meta" });
-      meta.appendChild(el("span", {}, `${roleZh} · ${relativeTimeZh(m.createdAt)}`));
+      meta.appendChild(el("span", {}, `${roleLbl} · ${relativeTimeLabel(m.createdAt)}`));
       const mActs = el("div", { class: "row", style: "gap:2px;" });
       if (m.role !== "user") {
-        const bAns = el("button", { type: "button", class: "text-button", style: "font-size:11px;padding:1px 4px;" }, "存为结论");
+        const bAns = el("button", { type: "button", class: "text-button", style: "font-size:11px;padding:1px 4px;" }, L("存为结论", "Save Finding"));
         bAns.addEventListener("click", async () => {
-          await plugin?.store?.upsertAnswer?.(proj.id, { question: `${activeBr.title} — 摘录结论`, answer: m.content, status: "verified" });
-          st.toast("已保存到「概览 → 最新结论」。");
+          await plugin?.store?.upsertAnswer?.(proj.id, { question: `${activeBr.title} — ${L("摘录结论", "Finding")}`, answer: m.content, status: "verified" });
+          st.toast(L("已保存到「概览 → 最新结论」。", "Saved to Overview Findings."));
           await st.reload({ soft: true });
         });
-        const bMs = el("button", { type: "button", class: "text-button", style: "font-size:11px;padding:1px 4px;" }, "写入终稿");
-        bMs.addEventListener("click", () => void st.insertIntoTargetEditor(m.content, proj, "终稿写作"));
+        const bMs = el("button", { type: "button", class: "text-button", style: "font-size:11px;padding:1px 4px;" }, L("写入终稿", "To Manuscript"));
+        bMs.addEventListener("click", () => void st.insertIntoTargetEditor(m.content, proj, L("终稿写作", "Manuscript")));
         mActs.append(bAns, bMs);
       }
-      const bFork = el("button", { type: "button", class: "text-button", style: "font-size:11px;padding:1px 4px;" }, "从此派生");
+      const bFork = el("button", { type: "button", class: "text-button", style: "font-size:11px;padding:1px 4px;" }, L("从此派生", "Fork"));
       bFork.addEventListener("click", async () => {
-        const title = await modalPrompt("从此消息派生子分支", "子分支标题", "", "例如：独立验证此处结论");
+        const title = await modalPrompt(L("从此消息派生子分支", "Fork Sub-branch"), L("子分支标题", "Sub-branch Title"), "", L("例如：独立验证此处结论", "e.g., Verify this result"));
         if (!title) return;
         const br = await plugin?.store?.addBranch?.(proj.id, title, activeBr.id, "", m.id);
         if (br) st.activeBranchId = br.id;
-        st.toast("已从所选消息派生子分支。");
+        st.toast(L("已从所选消息派生子分支。", "Forked sub-branch."));
         await st.reload();
       });
       mActs.appendChild(bFork);
@@ -708,11 +736,11 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
   const codexVer = cachedRuntimeProbe?.codex?.version ? ` v${cachedRuntimeProbe.codex.version}` : "";
   const mSel = el("select", { style: "padding:3px 6px;font-size:11.5px;flex:1;min-width:170px;" }) as HTMLSelectElement;
   for (const [v, l] of [
-    ["antigravity", `Antigravity 智能体 (agy${agyVer}${agyReady ? " ✓" : " · 待寻路"})`],
-    ["codex", `Codex 智能体 (codex${codexVer}${codexReady ? " ✓" : " · 待寻路"})`],
-    ["api", `AI API + 工作区工具（${aiCfg?.aiEnabled ? aiCfg.aiModel : "未启用"}）`],
-    ["cli", `其他 CLI 智能体（${aiCfg?.cliAgentCmd ? aiCfg.cliAgentCmd.split(/[\\/]/).pop() : "Claude/Gemini"}）`],
-    ["offline", "离线科研指令 / 笔记（/stat /diff /skills）"],
+    ["antigravity", L(`Antigravity 智能体 (agy${agyVer}${agyReady ? " ✓" : " · 待寻路"})`, `Antigravity Agent (agy${agyVer}${agyReady ? " ✓" : ""})`)],
+    ["codex", L(`Codex 智能体 (codex${codexVer}${codexReady ? " ✓" : " · 待寻路"})`, `Codex Agent (codex${codexVer}${codexReady ? " ✓" : ""})`)],
+    ["api", L(`AI API + 工作区工具（${aiCfg?.aiEnabled ? aiCfg.aiModel : "未启用"}）`, `AI API + Tools (${aiCfg?.aiEnabled ? aiCfg.aiModel : "Off"})`)],
+    ["cli", L(`其他 CLI 智能体（${aiCfg?.cliAgentCmd ? aiCfg.cliAgentCmd.split(/[\\/]/).pop() : "Claude/Gemini"}）`, `Other CLI (${aiCfg?.cliAgentCmd ? aiCfg.cliAgentCmd.split(/[\\/]/).pop() : "Claude/Gemini"})`)],
+    ["offline", L("离线科研指令 / 笔记（/stat /diff /skills）", "Offline Commands / Notes (/stat /diff /skills)")],
   ] as const) {
     const o = el("option", { value: v }, l);
     if (agentMode === v) o.selected = true;
@@ -720,23 +748,22 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
   }
   mSel.addEventListener("change", () => { agentMode = mSel.value as AgentMode; renderAgentDrawer(drawerEl, proj, st); });
 
-  const bExtSkills = el("button", { type: "button", class: "small-button verified-btn", title: "自动搜索并挂载本机 Antigravity / Codex / .agents / Claude 技能" }, `软件技能${mountedExternalSkills.size ? ` (${mountedExternalSkills.size})` : ""}`);
+  const bExtSkills = el("button", { type: "button", class: "small-button verified-btn", title: L("自动搜索并挂载本机 Antigravity / Codex / .agents / Claude 技能", "Search & mount local Antigravity / Codex / .agents / Claude skills") }, L(`软件技能${mountedExternalSkills.size ? ` (${mountedExternalSkills.size})` : ""}`, `Skills${mountedExternalSkills.size ? ` (${mountedExternalSkills.size})` : ""}`));
   bExtSkills.addEventListener("click", (ev) => {
     ev.stopPropagation();
     openExternalSkillPicker(bExtSkills, proj, st, () => renderAgentDrawer(drawerEl, proj, st));
   });
 
-  const bEnv = el("button", { type: "button", class: "small-button", title: "自动寻找本机 Antigravity / Codex / R / Python 路径" }, "寻路");
+  const bEnv = el("button", { type: "button", class: "small-button", title: L("自动寻找本机 Antigravity / Codex / R / Python 路径", "Auto-detect Antigravity / Codex / R / Python") }, L("寻路", "Paths"));
   bEnv.addEventListener("click", () => openRuntimeSettingsModal(st));
   modeBar.append(mSel, bExtSkills, bEnv);
 
-  // Engine-specific quick controls (Antigravity execution mode OR Codex sandbox policy)
   if (agentMode === "antigravity") {
     const subRow = el("div", { class: "row", style: "justify-content:space-between;margin-bottom:5px;font-size:11px;color:var(--color-meta);" });
-    subRow.appendChild(el("span", {}, "Antigravity 执行模式（自动读取项目目录 + 挂载技能）："));
+    subRow.appendChild(el("span", {}, L("Antigravity 执行模式（自动读取项目目录 + 挂载技能）：", "Antigravity mode (auto-reads project + mounted skills):")));
     const subSel = el("select", { style: "padding:1px 6px;font-size:11px;" }) as HTMLSelectElement;
-    for (const [v, l] of [["auto", "auto · 自动安全执行"], ["accept-edits", "accept-edits · 仅自动编辑"], ["plan", "plan · 仅规划分析"]] as const) {
-      const o = el("option", { value: v }, l);
+    for (const [v, zh, en] of [["auto", "auto · 自动安全执行", "auto · Safe Auto"], ["accept-edits", "accept-edits · 仅自动编辑", "accept-edits · Auto Edits"], ["plan", "plan · 仅规划分析", "plan · Plan Only"]] as const) {
+      const o = el("option", { value: v }, L(zh, en));
       if (agyModeSel === v) o.selected = true;
       subSel.appendChild(o);
     }
@@ -748,10 +775,10 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
     compWrap.append(modeBar, subRow);
   } else if (agentMode === "codex") {
     const subRow = el("div", { class: "row", style: "justify-content:space-between;margin-bottom:5px;font-size:11px;color:var(--color-meta);" });
-    subRow.appendChild(el("span", {}, "Codex 沙箱策略（自动 --skip-git-repo-check）："));
+    subRow.appendChild(el("span", {}, L("Codex 沙箱策略（自动 --skip-git-repo-check）：", "Codex sandbox (auto --skip-git-repo-check):")));
     const subSel = el("select", { style: "padding:1px 6px;font-size:11px;" }) as HTMLSelectElement;
-    for (const [v, l] of [["workspace-write", "workspace-write · 可读写项目"], ["read-only", "read-only · 只读分析"]] as const) {
-      const o = el("option", { value: v }, l);
+    for (const [v, zh, en] of [["workspace-write", "workspace-write · 可读写项目", "workspace-write"], ["read-only", "read-only · 只读分析", "read-only"]] as const) {
+      const o = el("option", { value: v }, L(zh, en));
       if (codexSandboxSel === v) o.selected = true;
       subSel.appendChild(o);
     }
@@ -763,6 +790,48 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
     compWrap.append(modeBar, subRow);
   } else {
     compWrap.appendChild(modeBar);
+  }
+
+  // Show pinned Code / Table / Chart / Figure inspection items right above composer
+  if (st.analysisContext.length > 0 || st.selectedDataRows.length > 0) {
+    const ctxBox = el("div", { class: "ctx-basket-strip" });
+    const ctxHead = el("div", { class: "row", style: "justify-content:space-between;width:100%;font-size:11px;color:var(--color-accent-strong);font-weight:600;" });
+    ctxHead.appendChild(el("span", {}, L(`已挂载分析焦点（${st.analysisContext.length} 项${st.selectedDataRows.length ? ` · ${st.selectedDataRows.length} 行` : ""}）`, `Pinned Analysis Focus (${st.analysisContext.length}${st.selectedDataRows.length ? ` · ${st.selectedDataRows.length} rows` : ""})`)));
+    const bClrCtx = el("button", { type: "button", class: "ghost-btn", style: "min-height:16px;padding:0 4px;font-size:10.5px;" }, L("清空", "Clear"));
+    bClrCtx.addEventListener("click", () => {
+      st.analysisContext = [];
+      st.selectedDataRows = [];
+      renderAgentDrawer(drawerEl, proj, st);
+    });
+    ctxHead.appendChild(bClrCtx);
+    ctxBox.appendChild(ctxHead);
+
+    const chipsRow = el("div", { class: "row", style: "gap:4px;width:100%;" });
+    const kindIcon: Record<string, string> = {
+      run: "▶",
+      table: "▦",
+      column: "▥",
+      row: "▤",
+      chart: "◔",
+      figure: "🖼",
+      region: "⌖",
+    };
+    for (const ci of st.analysisContext) {
+      const chip = el("span", { class: "pill pill-accent", title: `${ci.filePath ? `${ci.filePath}\n` : ""}${ci.detail.slice(0, 260)}` });
+      chip.append(document.createTextNode(`${kindIcon[ci.kind] || "•"} ${ci.title.slice(0, 22)}${ci.title.length > 22 ? "…" : ""} `));
+      const x = el("button", { type: "button", class: "ghost-btn", style: "min-height:14px;padding:0 3px;font-size:11px;color:inherit;" }, "×");
+      x.addEventListener("click", () => {
+        st.analysisContext = st.analysisContext.filter((k) => k.id !== ci.id);
+        renderAgentDrawer(drawerEl, proj, st);
+      });
+      chip.appendChild(x);
+      chipsRow.appendChild(chip);
+    }
+    if (st.selectedDataRows.length > 0) {
+      chipsRow.appendChild(el("span", { class: "pill pill-ok" }, L(`已选数据 ${st.selectedDataRows.length} 行`, `${st.selectedDataRows.length} selected row(s)`)));
+    }
+    ctxBox.appendChild(chipsRow);
+    compWrap.appendChild(ctxBox);
   }
 
   // Show mounted external software skills as removable chips right above the composer
@@ -781,18 +850,22 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
 
   const card = el("div", { class: "composer-card" });
   const placeholderByMode: Record<AgentMode, string> = {
-    antigravity: "向 Antigravity (agy) 下达科研任务（键入 / 或 $ 自动搜索 Antigravity & .agents 技能库）…",
-    codex: "向 Codex 下达科研/统计代码任务（键入 / 或 $ 自动搜索 Codex & .agents 技能库）…",
-    api: "向流式 AI API 提问或调用工作区工具（键入 / 或 $ 搜索技能）…",
-    cli: "向本机 CLI 智能体提问（键入 / 或 $ 搜索技能）…",
-    offline: "输入笔记，或输入 /help、/skills、/stat、/diff、/extract、/audit 执行离线科研指令…",
+    antigravity: L("向 Antigravity (agy) 下达科研任务（键入 / 或 $ 自动搜索 Antigravity & .agents 技能库）…", "Ask Antigravity (agy) to analyze or edit (type / or $ to search skills)…"),
+    codex: L("向 Codex 下达科研/统计代码任务（键入 / 或 $ 自动搜索 Codex & .agents 技能库）…", "Ask Codex to run analyses or scripts (type / or $ to search skills)…"),
+    api: L("向流式 AI API 提问或调用工作区工具（键入 / 或 $ 搜索技能）…", "Ask streaming AI API with workspace tools (type / or $ for skills)…"),
+    cli: L("向本机 CLI 智能体提问（键入 / 或 $ 搜索技能）…", "Prompt local CLI agent (type / or $ for skills)…"),
+    offline: L("输入笔记，或输入 /help、/skills、/stat、/diff、/extract、/audit 执行离线科研指令…", "Add a note, or run /help, /skills, /stat, /diff, /extract, /audit…"),
   };
   const ta = el("textarea", { placeholder: placeholderByMode[agentMode] }) as HTMLTextAreaElement;
-  st.registerEditor(ta, `分支：${activeBr.title}`, proj.id);
+  if (draftComposerText) {
+    ta.value = draftComposerText;
+  }
+  st.registerEditor(ta, `${L("分支", "Branch")}: ${activeBr.title}`, proj.id);
   const acPop = el("div", { class: "skill-ac-pop", hidden: true });
 
   let acSeq = 0;
   ta.addEventListener("input", () => {
+    draftComposerText = ta.value;
     const val = ta.value;
     const pos = ta.selectionStart ?? val.length;
     const m = /([/$])([^\s/$]*)$/.exec(val.slice(0, pos));
@@ -848,29 +921,33 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
 
   const foot = el("div", { class: "composer-foot" });
   const statusSpan = el("span", { style: "font-size:11px;color:var(--color-meta);" },
-    `技能 ${proj.skills.filter((s) => s.enabled).length}${st.selectedDataRows.length ? ` · 选区 ${st.selectedDataRows.length} 行` : ""}`,
+    L(
+      `技能 ${proj.skills.filter((s) => s.enabled).length}${st.selectedDataRows.length ? ` · 选区 ${st.selectedDataRows.length} 行` : ""}`,
+      `Skills ${proj.skills.filter((s) => s.enabled).length}${st.selectedDataRows.length ? ` · ${st.selectedDataRows.length} rows` : ""}`,
+    ),
   );
   const btns = el("div", { class: "row", style: "gap:5px;" });
 
-  const bCite = el("button", { type: "button", class: "small-button", title: "从 Zotero 插入引用键或 CSL 引文" }, "引用");
+  const bCite = el("button", { type: "button", class: "small-button", title: L("从 Zotero 插入引用键或 CSL 引文", "Insert Zotero citation") }, L("引用", "Cite"));
   bCite.addEventListener("click", () => st.openCiteModal(ta, proj));
 
-  const bExportNote = el("button", { type: "button", class: "small-button", title: "将当前分支对话存为 Zotero 独立笔记" }, "存 Zotero");
+  const bExportNote = el("button", { type: "button", class: "small-button", title: L("将当前分支对话存为 Zotero 独立笔记", "Save branch transcript as Zotero note") }, L("存 Zotero", "Save Note"));
   bExportNote.addEventListener("click", async () => {
     const content = `# ${activeBr.title}\n\n${activeBr.messages.map((m) => `[${m.role}] ${m.content}`).join("\n\n")}`;
-    await createStandaloneZoteroNote(activeBr.title, content || ta.value || "空分支");
+    await createStandaloneZoteroNote(activeBr.title, content || ta.value || L("空分支", "Empty branch"));
   });
 
-  const bNote = el("button", { type: "button", class: "small-button" }, "存为笔记");
+  const bNote = el("button", { type: "button", class: "small-button" }, L("存为笔记", "Note"));
   bNote.addEventListener("click", async () => {
     const txt = ta.value.trim();
     if (!txt) return;
     await plugin?.store?.appendBranchMessage?.(proj.id, activeBr.id, "note", txt, st.papers.map((p) => p.key));
     ta.value = "";
+    draftComposerText = "";
     await st.reload();
   });
 
-  const bStop = el("button", { type: "button", class: "small-button danger-btn", hidden: true }, "停止");
+  const bStop = el("button", { type: "button", class: "small-button danger-btn", hidden: true }, L("停止", "Stop"));
   bStop.addEventListener("click", () => {
     plugin?.native?.abortAi?.();
     void plugin?.workers?.interrupt?.();
@@ -889,6 +966,7 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
       await plugin?.store?.appendBranchMessage?.(proj.id, activeBr.id, "user", txt, st.papers.map((p) => p.key));
       await plugin?.store?.appendBranchMessage?.(proj.id, activeBr.id, "assistant", slashOut, st.papers.map((p) => p.key));
       ta.value = "";
+      draftComposerText = "";
       await st.reload();
       return;
     }
@@ -896,6 +974,7 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
     if (agentMode === "offline") {
       await plugin?.store?.appendBranchMessage?.(proj.id, activeBr.id, "note", txt, st.papers.map((p) => p.key));
       ta.value = "";
+      draftComposerText = "";
       st.toast("已保存为分支研究笔记（输入 /help 可查看离线指令，或切换 AI API / 本机 CLI 模式）。");
       await st.reload();
       return;
@@ -933,11 +1012,13 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
         papers: st.papers.map((p) => ({ citationKey: p.citationKey, title: p.title, year: p.year, abstract: p.abstractNote, DOI: p.DOI })),
         clips: st.evidence.map((e) => ({ citationKey: e.citationKey, pageLabel: e.pageLabel, text: e.text, comment: e.comment })),
         selectedDataRows: st.selectedDataRows,
+        analysisContext: st.analysisContext.map((c) => ({ kind: c.kind, title: c.title, filePath: c.filePath, detail: c.detail })),
       });
 
       if (agentMode === "antigravity" || agentMode === "codex" || agentMode === "cli") {
         await plugin.store.appendBranchMessage(proj.id, activeBr.id, "user", txt, st.papers.map((p) => p.key));
         ta.value = "";
+        draftComposerText = "";
 
         const engineTitle = agentMode === "antigravity" ? "Antigravity (agy)" : agentMode === "codex" ? "Codex" : "本机 CLI";
         const userBub = el("div", { class: "msg-bubble", "data-role": "user" });
@@ -980,6 +1061,7 @@ function renderAgentDrawer(drawerEl: HTMLElement, proj: ResearchProject, st: App
       }
       await plugin.store.appendBranchMessage(proj.id, activeBr.id, "user", txt, st.papers.map((p) => p.key));
       ta.value = "";
+      draftComposerText = "";
 
       // Append live user bubble + live SSE streaming assistant bubble immediately for 60fps feedback!
       const userBub = el("div", { class: "msg-bubble", "data-role": "user" });

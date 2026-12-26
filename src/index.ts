@@ -5,6 +5,7 @@ import {
   ADDON_NAME,
   ADDON_REF,
   ADDON_VERSION,
+  getEffectiveUiLang,
   getSettings,
   ICON_48,
   setPref,
@@ -55,7 +56,7 @@ import {
 } from "./ui/menus";
 import { initPreferencesPane } from "./ui/preferences";
 import { attachSidePanel, removeSidePanel, toggleSidePanel } from "./ui/sidePanel";
-import { attachToolbarButton, removeToolbarButton } from "./ui/toolbar";
+import { attachToolbarButton, refreshToolbarButtons, removeToolbarButton } from "./ui/toolbar";
 import { closeWorkbenchResources, openSettingsPane, openWorkbench } from "./ui/workbench";
 import {
   batchTagProjectItems,
@@ -67,6 +68,12 @@ import {
   syncNoteToZotero,
   unregisterZoteroNotifier,
 } from "./zoteroBridge";
+import {
+  getRootCollectionInfo,
+  selectZoteroCollectionByKey,
+  syncAllProjectsToZoteroTree,
+  syncProjectCollectionTree,
+} from "./zoteroCollectionSync";
 
 declare const Zotero: any;
 
@@ -155,6 +162,7 @@ class ZoteroRhoResearchPlugin {
   /** Native in-process Zotero helpers used directly by workspace.html (zero external server). */
   native = {
     getSettings,
+    getEffectiveUiLang,
     setPref,
     listStyles: listCitationStyles,
     formatCSL: formatItemsWithCSL,
@@ -166,7 +174,7 @@ class ZoteroRhoResearchPlugin {
     testAi: testAiConnection,
   };
 
-  /** Deep native Zotero 11 integrations (PDF fulltext worker, live Reader/Library context, Better-Notes-style bidirectional sync, batch tagging). */
+  /** Deep native Zotero 11 integrations (PDF fulltext worker, live Reader/Library context, Rho-research collection tree sync, Better-Notes-style bidirectional sync, batch tagging). */
   zotero = {
     getLiveContext: getLiveZoteroContext,
     extractFullText: extractItemFullText,
@@ -174,6 +182,11 @@ class ZoteroRhoResearchPlugin {
     harvestAnnotations: harvestItemAnnotations,
     batchTagItems: batchTagProjectItems,
     toggleSidePanel: () => toggleSidePanel(),
+    syncCollectionTree: (force = true) => syncAllProjectsToZoteroTree(force),
+    syncProjectCollectionTree: (projectId: string, force = true) =>
+      syncProjectCollectionTree(projectId, { force }),
+    selectCollectionByKey: selectZoteroCollectionByKey,
+    getRootCollectionInfo,
     syncNote: async (
       projectId: string,
       kind: "notes" | "manuscript",
@@ -304,6 +317,15 @@ class ZoteroRhoResearchPlugin {
   actions = {
     openWorkbench: () => openWorkbench(),
     openSettings: () => openSettingsPane(),
+    onLanguageChanged: () => {
+      try {
+        refreshToolbarButtons();
+        registerProjectColumn();
+        store.notifyExternalZoteroChange();
+      } catch {
+        // ignore
+      }
+    },
     pickFolder,
     pickFile,
     saveBinaryWithFilePicker,
@@ -398,7 +420,12 @@ class ZoteroRhoResearchPlugin {
       ]);
 
       initLocale();
-      void store.loadWorkspace();
+      store.registerCollectionTreeSyncHook((projectId?: string) =>
+        projectId
+          ? syncProjectCollectionTree(projectId, { force: false })
+          : syncAllProjectsToZoteroTree(false),
+      );
+      void store.loadWorkspace().then(() => syncAllProjectsToZoteroTree(false)).catch(() => {});
       // Silently auto-discover local Rscript / Python / Antigravity / Codex / CLI agents & software skills
       void autoConfigureRuntimes(false).catch(() => {});
       void discoverExternalSkills({ force: false }).catch(() => {});
@@ -443,6 +470,7 @@ class ZoteroRhoResearchPlugin {
       }
     },
     onShutdown: async () => {
+      store.registerCollectionTreeSyncHook(null);
       abortActiveAiRequest();
       await interruptActiveExecution();
       closeWorkbenchResources();

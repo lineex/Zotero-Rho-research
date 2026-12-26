@@ -163,6 +163,7 @@ export interface NotebookCell {
   exitCode: number | null;
   durationMs: number;
   plots: string[];
+  outputFiles?: string[];
   variables: Record<string, string>;
   updatedAt: string;
 }
@@ -176,6 +177,7 @@ export interface RunRecord {
   exitCode: number;
   durationMs: number;
   plots: string[];
+  outputFiles?: string[];
   variables?: Record<string, string>;
   createdAt: string;
 }
@@ -201,6 +203,8 @@ export interface ResearchProject {
   sources: AttachedSource[];
   itemKeys: string[];
   collectionKeys: string[];
+  /** Auto-mirrored Zotero collection key directly under the Rho-research root collection. */
+  zoteroCollectionKey?: string | null;
   branches: StudyBranch[];
   clips: ResearchClip[];
   mediaAnnotations: MediaAnnotation[];
@@ -373,6 +377,7 @@ function createEmptyProject(name: string, description = "", folderPath = ""): Re
     sources: [],
     itemKeys: [],
     collectionKeys: [],
+    zoteroCollectionKey: null,
     branches: [rootBranch],
     clips: [],
     mediaAnnotations: [],
@@ -429,6 +434,8 @@ function normalizeProject(raw: any): ResearchProject {
         snapshots: Array.isArray(b.snapshots) ? b.snapshots : [],
         handoffs: Array.isArray(b.handoffs) ? b.handoffs : [],
         messages: Array.isArray(b.messages) ? b.messages : [],
+        zoteroCollectionKey: b.zoteroCollectionKey ? String(b.zoteroCollectionKey) : null,
+        itemKeys: Array.isArray(b.itemKeys) ? b.itemKeys : [],
       }))
     : base.branches;
 
@@ -440,6 +447,7 @@ function normalizeProject(raw: any): ResearchProject {
     sources: Array.isArray(raw?.sources) ? raw.sources : [],
     itemKeys: Array.isArray(raw?.itemKeys) ? raw.itemKeys : [],
     collectionKeys: Array.isArray(raw?.collectionKeys) ? raw.collectionKeys : [],
+    zoteroCollectionKey: raw?.zoteroCollectionKey ? String(raw.zoteroCollectionKey) : null,
     branches,
     clips: Array.isArray(raw?.clips) ? raw.clips : [],
     mediaAnnotations: Array.isArray(raw?.mediaAnnotations) ? raw.mediaAnnotations : [],
@@ -461,7 +469,25 @@ function normalizeProject(raw: any): ResearchProject {
 }
 
 let cache: WorkspaceData | null = null;
+let loadPromise: Promise<WorkspaceData> | null = null;
 const subscribers = new Set<(data: WorkspaceData) => void>();
+let collectionTreeSyncHook: ((projectId?: string) => void | Promise<any>) | null = null;
+
+export function registerCollectionTreeSyncHook(fn: ((projectId?: string) => void | Promise<any>) | null): void {
+  collectionTreeSyncHook = fn;
+}
+
+function triggerCollectionSync(projectId?: string): void {
+  if (!collectionTreeSyncHook) return;
+  try {
+    const res = collectionTreeSyncHook(projectId);
+    if (res && typeof (res as Promise<any>).catch === "function") {
+      void (res as Promise<any>).catch(() => {});
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function notify(): void {
   if (!cache) return;
@@ -536,41 +562,54 @@ async function persist(data: WorkspaceData): Promise<void> {
 }
 
 export async function loadWorkspace(): Promise<WorkspaceData> {
-  if (cache) return cache;
-  try {
-    const filePath = getStorePath();
-    if (await IOUtils.exists(filePath)) {
-      const raw = JSON.parse(await IOUtils.readUTF8(filePath));
-      if (raw && Array.isArray(raw.projects) && raw.projects.length) {
-        const projects = raw.projects.map(normalizeProject);
-        cache = {
-          schemaVersion: 2,
-          activeProjectId: projects.some((p: ResearchProject) => p.id === raw.activeProjectId)
-            ? raw.activeProjectId
-            : projects[0].id,
-          projects,
-        };
-        return cache;
+  if (cache && !loadPromise) return cache;
+  if (loadPromise) return loadPromise;
+  loadPromise = (async (): Promise<WorkspaceData> => {
+    try {
+      const filePath = getStorePath();
+      if (await IOUtils.exists(filePath)) {
+        const raw = JSON.parse(await IOUtils.readUTF8(filePath));
+        if (raw && Array.isArray(raw.projects) && raw.projects.length) {
+          const projects = raw.projects.map(normalizeProject);
+          cache = {
+            schemaVersion: 2,
+            activeProjectId: projects.some((p: ResearchProject) => p.id === raw.activeProjectId)
+              ? raw.activeProjectId
+              : projects[0].id,
+            projects,
+          };
+          return cache;
+        }
       }
+    } catch (err) {
+      Zotero.debug(`Zotero-Rho-research store recovery: ${err}`);
     }
-  } catch (err) {
-    Zotero.debug(`Zotero-Rho-research store recovery: ${err}`);
-  }
-  const seed = createEmptyProject("我的第一个研究项目", "零依赖纯原生 Zotero 研究工作台（含完整示例文件包）。");
-  cache = { schemaVersion: 2, activeProjectId: seed.id, projects: [seed] };
+    const seed = createEmptyProject("我的第一个研究项目", "零依赖纯原生 Zotero 研究工作台（含完整示例文件包）。");
+    cache = { schemaVersion: 2, activeProjectId: seed.id, projects: [seed] };
+    try {
+      await persist(cache);
+      await populateSampleResearchPackForProject(seed, false);
+    } catch {
+      // keep in memory if disk unavailable
+    }
+    return cache;
+  })();
   try {
-    await persist(cache);
-    await populateSampleResearchPack(seed.id, false);
-  } catch {
-    // keep in memory if disk unavailable
+    return await loadPromise;
+  } finally {
+    loadPromise = null;
   }
-  return cache;
 }
 
 export async function saveWorkspace(): Promise<void> {
   if (!cache) return;
   await persist(cache);
   notify();
+}
+
+export async function saveWorkspaceSilent(): Promise<void> {
+  if (!cache) return;
+  await persist(cache);
 }
 
 export async function getActiveProject(): Promise<ResearchProject> {
@@ -608,6 +647,7 @@ export async function createProject(
       // ignore if folder is read-only
     }
   }
+  triggerCollectionSync(proj.id);
   return proj;
 }
 
@@ -664,6 +704,13 @@ export async function populateSampleResearchPack(
   const ws = await loadWorkspace();
   const proj = ws.projects.find((p) => p.id === projectId);
   if (!proj) throw new Error("未找到指定项目");
+  return populateSampleResearchPackForProject(proj, overwrite);
+}
+
+async function populateSampleResearchPackForProject(
+  proj: ResearchProject,
+  overwrite = false,
+): Promise<{ created: string[]; skipped: string[] }> {
 
   const root = getEffectiveProjectRoot(proj);
   const created: string[] = [];
@@ -967,6 +1014,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;}th,td{border:1px solid
   recordTimeline(proj, "file", `加载完整示例研究文件包（新建 ${created.length} 个文件）`, root);
   proj.updatedAt = nowISO();
   await saveWorkspace();
+  triggerCollectionSync(proj.id);
   return { created, skipped };
 }
 
@@ -977,6 +1025,7 @@ export async function updateProjectMeta(
   const ws = await loadWorkspace();
   const proj = ws.projects.find((p) => p.id === projectId);
   if (!proj) return;
+  const nameChanged = patch.name !== undefined && patch.name.trim() !== proj.name;
   if (patch.name !== undefined) proj.name = patch.name.trim() || proj.name;
   if (patch.description !== undefined) proj.description = patch.description;
   if (patch.researchQuestion !== undefined) proj.researchQuestion = patch.researchQuestion;
@@ -994,6 +1043,7 @@ export async function updateProjectMeta(
   }
   proj.updatedAt = nowISO();
   await saveWorkspace();
+  if (nameChanged) triggerCollectionSync(proj.id);
 }
 
 export async function deleteProject(projectId: string): Promise<void> {
@@ -1044,6 +1094,32 @@ export async function addItemsToProject(itemKeys: string[], projectId?: string):
     recordTimeline(proj, "paper", `关联 ${added} 篇 Zotero 文献`);
     proj.updatedAt = nowISO();
     await saveWorkspace();
+    triggerCollectionSync(proj.id);
+  }
+  return added;
+}
+
+export async function addItemsToBranch(projectId: string, branchId: string, itemKeys: string[]): Promise<number> {
+  const ws = await loadWorkspace();
+  const proj = ws.projects.find((p) => p.id === projectId);
+  const br = proj?.branches.find((b) => b.id === branchId);
+  if (!proj || !br) return 0;
+  const brSet = new Set(br.itemKeys || []);
+  const projSet = new Set(proj.itemKeys || []);
+  let added = 0;
+  for (const k of itemKeys) {
+    if (!k) continue;
+    if (!brSet.has(k)) { brSet.add(k); added++; }
+    projSet.add(k);
+  }
+  if (added > 0) {
+    br.itemKeys = [...brSet];
+    proj.itemKeys = [...projSet];
+    br.updatedAt = nowISO();
+    proj.updatedAt = br.updatedAt;
+    recordTimeline(proj, "paper", `关联 ${added} 篇文献至分支「${br.title}」`);
+    await saveWorkspace();
+    triggerCollectionSync(proj.id);
   }
   return added;
 }
@@ -1499,6 +1575,7 @@ export async function addBranch(
   recordTimeline(proj, "branch", `创建分支「${branch.title}」`, parentId ? "派生子分支并冻结父级快照" : "根分支");
   proj.updatedAt = ts;
   await saveWorkspace();
+  triggerCollectionSync(proj.id);
   return branch;
 }
 
@@ -1640,6 +1717,9 @@ export async function updateBranch(
   const proj = ws.projects.find((p) => p.id === projectId);
   const br = proj?.branches.find((b) => b.id === branchId);
   if (!proj || !br) return;
+  const structureChanged =
+    (patch.title !== undefined && patch.title.trim() !== br.title) ||
+    (patch.status !== undefined && patch.status !== br.status);
   if (patch.title !== undefined) br.title = patch.title.trim() || br.title;
   if (patch.goal !== undefined) br.goal = patch.goal;
   if (patch.status !== undefined) br.status = patch.status as BranchStatus;
@@ -1648,6 +1728,7 @@ export async function updateBranch(
   br.updatedAt = nowISO();
   proj.updatedAt = br.updatedAt;
   await saveWorkspace();
+  if (structureChanged) triggerCollectionSync(proj.id);
 }
 
 export async function trashOrRestoreBranch(projectId: string, branchId: string, trash: boolean): Promise<void> {
@@ -1659,6 +1740,7 @@ export async function trashOrRestoreBranch(projectId: string, branchId: string, 
   br.updatedAt = nowISO();
   proj.updatedAt = br.updatedAt;
   await saveWorkspace();
+  if (!trash) triggerCollectionSync(proj.id);
 }
 
 export async function deleteBranchPermanently(projectId: string, branchId: string): Promise<void> {
@@ -1707,6 +1789,7 @@ export async function appendBranchMessage(
   br.updatedAt = msg.createdAt;
   proj.updatedAt = msg.createdAt;
   await saveWorkspace();
+  if (itemKeys.length > 0) triggerCollectionSync(proj.id);
   return msg;
 }
 

@@ -351,11 +351,11 @@ test("3-way text merge and Work DAG graph layout", () => {
   assert.ok(graph.edges.length >= 4);
 });
 
-test("built Zotero-Rho-research v3.1.0 manifest, icons, sandbox-safe bundle, zero native dialogs, SHA-512, and FTL parity", () => {
+test("built Zotero-Rho-research v3.3.0 manifest, icons, sandbox-safe bundle, zero native dialogs, SHA-512, and bilingual FTL parity", () => {
   const manifestPath = path.join(rootDir, "dist", "addon", "manifest.json");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   assert.equal(manifest.name, "Zotero-Rho-research");
-  assert.equal(manifest.version, "3.1.0");
+  assert.equal(manifest.version, "3.3.0");
   assert.equal(manifest.homepage_url, "https://github.com/lineex/Zotero-Rho-research");
   assert.equal(manifest.applications.zotero.id, "rho-zotero@yulab-smu.top");
   assert.equal(manifest.applications.zotero.strict_min_version, "7.0");
@@ -408,8 +408,8 @@ test("built Zotero-Rho-research v3.1.0 manifest, icons, sandbox-safe bundle, zer
   const actualHash = crypto.createHash("sha512").update(fs.readFileSync(xpiPath)).digest("hex");
   const update = JSON.parse(fs.readFileSync(path.join(rootDir, "dist", "update.json"), "utf8"));
   const entry = update.addons["rho-zotero@yulab-smu.top"].updates[0];
-  assert.equal(entry.version, "3.1.0");
-  assert.equal(entry.update_link, "https://github.com/lineex/Zotero-Rho-research/releases/download/v3.1.0/zotero-rho-research.xpi");
+  assert.equal(entry.version, "3.3.0");
+  assert.equal(entry.update_link, "https://github.com/lineex/Zotero-Rho-research/releases/download/v3.3.0/zotero-rho-research.xpi");
   assert.equal(entry.update_hash, `sha512:${actualHash}`);
 
   const extractKeys = (content) =>
@@ -418,7 +418,7 @@ test("built Zotero-Rho-research v3.1.0 manifest, icons, sandbox-safe bundle, zer
     const en = fs.readFileSync(path.join(rootDir, "addon", "locale", "en-US", file), "utf8");
     const zh = fs.readFileSync(path.join(rootDir, "addon", "locale", "zh-CN", file), "utf8");
     assert.deepEqual(extractKeys(en), extractKeys(zh), `FTL key mismatch in ${file}`);
-    assert.match(en, /[\u4e00-\u9fa5]/, `${file} en-US should also be pure Chinese`);
-    assert.match(zh, /[\u4e00-\u9fa5]/, `${file} zh-CN should be pure Chinese`);
+    assert.match(en, /[A-Za-z]{4,}/, `${file} en-US should contain English translations`);
+    assert.match(zh, /[\u4e00-\u9fa5]/, `${file} zh-CN should contain Simplified Chinese`);
   }
 });

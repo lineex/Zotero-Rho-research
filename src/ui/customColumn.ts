@@ -1,4 +1,4 @@
-import { ADDON_ID, getSettings } from "../constants";
+import { ADDON_ID, getEffectiveUiLang, getSettings } from "../constants";
 import { loadWorkspace, subscribeWorkspace, WorkspaceData } from "../runtime/store";
 
 declare const Zotero: any;
@@ -21,6 +21,20 @@ function rebuildColumnCache(ws: WorkspaceData | null): void {
       const list = collectionProjectMap.get(ck) || [];
       if (!list.includes(shortName)) list.push(shortName);
       collectionProjectMap.set(ck, list);
+    }
+    if (proj.zoteroCollectionKey) {
+      const list = collectionProjectMap.get(proj.zoteroCollectionKey) || [];
+      if (!list.includes(shortName)) list.push(shortName);
+      collectionProjectMap.set(proj.zoteroCollectionKey, list);
+    }
+    for (const br of proj.branches || []) {
+      if (br.status !== "trashed" && br.zoteroCollectionKey) {
+        const brShort = br.title.length > 10 ? `${br.title.slice(0, 10)}…` : br.title;
+        const label = `${shortName}/${brShort}`;
+        const list = collectionProjectMap.get(br.zoteroCollectionKey) || [];
+        if (!list.includes(label)) list.push(label);
+        collectionProjectMap.set(br.zoteroCollectionKey, list);
+      }
     }
     for (const ik of proj.itemKeys || []) {
       const hasMatrix =
@@ -49,7 +63,7 @@ export function registerProjectColumn(): void {
   try {
     registeredDataKey = Zotero.ItemTreeManager.registerColumn({
       dataKey: "rhoProjectStatus",
-      label: "Rho 研究项目",
+      label: getEffectiveUiLang() === "en" ? "Rho Project" : "Rho 研究项目",
       pluginID: ADDON_ID,
       enabledTreeIDs: ["main"],
       flex: 0,

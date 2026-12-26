@@ -14,9 +14,11 @@ import {
   HydratedPaper,
   listZoteroCollectionsTree,
   openEvidenceInZotero,
+  resolveProjectItemKeys,
   safeField,
   ZoteroCollectionNode,
 } from "../context";
+import { L } from "../i18n";
 import { icon } from "../icons";
 
 let libQuery = "";
@@ -31,16 +33,7 @@ async function queryLibraryItems(proj: ResearchProject, collectionKey: string, q
 
   let rawItems: any[] = [];
   if (collectionKey === "__linked__") {
-    const linkedKeys = new Set(proj.itemKeys || []);
-    for (const ck of proj.collectionKeys || []) {
-      try {
-        const col = z?.Collections?.getByLibraryAndKey?.(libID, ck);
-        for (const it of col?.getChildItems?.(false) || []) {
-          if (it && !it.deleted && it.isRegularItem?.()) linkedKeys.add(it.key);
-        }
-      } catch {}
-    }
-    for (const k of linkedKeys) {
+    for (const k of resolveProjectItemKeys(proj)) {
       const it = z?.Items?.getByLibraryAndKey?.(libID, k);
       if (it && !it.deleted && it.isRegularItem?.()) rawItems.push(it);
     }
@@ -138,11 +131,21 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
   // LEFT PANE: Recursive Zotero Collections Tree
   const left = el("aside", { class: "lib-col-pane" });
   const lHead = el("div", { class: "lib-pane-head" });
-  lHead.append(icon("book", 14.5), el("strong", {}, "Zotero 分类"));
-  const bRefCols = el("button", { type: "button", class: "icon-button", title: "刷新文库与分类" });
+  lHead.append(icon("book", 14.5), el("strong", {}, L("Zotero 分类", "Collections")));
+  const lHeadActs = el("div", { class: "row", style: "gap:2px;margin-left:auto;" });
+  const bSyncTree = el("button", { type: "button", class: "small-button verified-btn", title: L("立即同步 Rho-research 总目录与项目/分支子分类", "Sync Rho-research root, project, and branch collections") }, L("同步目录树", "Sync Tree"));
+  bSyncTree.addEventListener("click", async () => {
+    const res = await plugin?.zotero?.syncCollectionTree?.(true);
+    if (res && !res.skipped) {
+      st.toast(L(`已同步「${res.rootName}」：${res.projectCount} 项目 / ${res.branchCount} 分支`, `Synced "${res.rootName}": ${res.projectCount} project(s), ${res.branchCount} branch(es)`));
+      await st.reload();
+    }
+  });
+  const bRefCols = el("button", { type: "button", class: "icon-button", title: L("刷新文库与分类", "Refresh collections") });
   bRefCols.appendChild(icon("refresh", 13.5));
   bRefCols.addEventListener("click", () => renderZoteroLibraryView(stage, proj, st));
-  lHead.appendChild(bRefCols);
+  lHeadActs.append(bSyncTree, bRefCols);
+  lHead.appendChild(lHeadActs);
   left.appendChild(lHead);
 
   const colScroll = el("div", { class: "lib-col-scroll" });
@@ -159,22 +162,45 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
   };
 
   colScroll.append(
-    mkScopeBtn("__all__", "我的文库（全部）", "home"),
-    mkScopeBtn("__linked__", "当前项目已关联", "check", st.papers.length),
-    mkScopeBtn("__unfiled__", "未分类条目", "folder"),
+    mkScopeBtn("__all__", L("我的文库（全部）", "My Library (All)"), "home"),
+    mkScopeBtn("__linked__", L("当前项目已关联", "Linked to Project"), "check", st.papers.length),
+    mkScopeBtn("__unfiled__", L("未分类条目", "Unfiled Items"), "folder"),
   );
 
-  colScroll.appendChild(el("div", { class: "pop-label", style: "margin-top:8px;" }, `分类目录（${collections.length}）`));
+  const rootInfo = plugin?.zotero?.getRootCollectionInfo?.();
+  if (rootInfo?.key) {
+    colScroll.appendChild(mkScopeBtn(rootInfo.key, `📁 ${rootInfo.name}`, "research"));
+  }
+
+  colScroll.appendChild(el("div", { class: "pop-label", style: "margin-top:8px;" }, L(`分类目录（${collections.length}）`, `Collections (${collections.length})`)));
   if (!collections.length) {
-    colScroll.appendChild(el("p", { class: "nav-empty-note" }, z ? "我的文库中暂无分类，可直接在「全部」浏览。" : "未连接到 Zotero 数据库。"));
+    colScroll.appendChild(el("p", { class: "nav-empty-note" }, z ? L("我的文库中暂无分类，可直接在「全部」浏览。", "No collections yet; browse My Library above.") : L("未连接到 Zotero 数据库。", "Not connected to Zotero.")));
   } else {
+    const isUnderRhoRoot = (node: ZoteroCollectionNode): boolean => {
+      if (!rootInfo?.id) return false;
+      if (node.id === rootInfo.id) return true;
+      let pid = node.parentID;
+      const seen = new Set<number>();
+      while (pid && !seen.has(pid)) {
+        if (pid === rootInfo.id) return true;
+        seen.add(pid);
+        pid = colById.get(pid)?.parentID ?? null;
+      }
+      return false;
+    };
     for (const c of collections) {
       if (isParentCollapsed(c, colById)) continue;
       const isLinked = linkedCols.has(c.key);
+      const isRhoManaged = Boolean(
+        isUnderRhoRoot(c) ||
+        c.key === rootInfo?.key ||
+        c.key === proj.zoteroCollectionKey ||
+        proj.branches.some((b) => b.status !== "trashed" && b.zoteroCollectionKey === c.key),
+      );
       const row = el("div", { class: `lib-col-line${st.activeCollectionKey === c.key ? " active" : ""}`, style: `padding-left:${4 + Math.min(c.depth * 13, 65)}px;` });
       if (hasChildren.has(c.id)) {
         const isCol = collapsedColIds.has(c.id);
-        const tw = el("button", { type: "button", class: "lib-twisty", title: isCol ? "展开子分类" : "收起子分类" }, isCol ? "▸" : "▾");
+        const tw = el("button", { type: "button", class: "lib-twisty", title: isCol ? L("展开子分类", "Expand") : L("收起子分类", "Collapse") }, isCol ? "▸" : "▾");
         tw.addEventListener("click", (ev) => {
           ev.stopPropagation();
           if (isCol) collapsedColIds.delete(c.id);
@@ -192,23 +218,27 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
         st.selectedLibraryItemKey = null;
         renderZoteroLibraryView(stage, proj, st);
       });
-      const linkBtn = el("button", {
-        type: "button",
-        class: `lib-link-chip${isLinked ? " on" : ""}`,
-        title: isLinked ? "点击解除与当前项目的关联" : "点击将该分类关联到当前项目",
-      }, isLinked ? "已关联" : "关联");
-      linkBtn.addEventListener("click", async (ev) => {
-        ev.stopPropagation();
-        if (isLinked) {
-          await plugin?.store?.unlinkCollectionFromProject?.(c.key, proj.id);
-          st.toast(`已解除分类「${c.name}」关联`);
-        } else {
-          await plugin?.store?.linkCollectionToProject?.(c.key, proj.id);
-          st.toast(`已关联分类「${c.name}」到当前项目`);
-        }
-        await st.reload();
-      });
-      row.append(btn, linkBtn);
+      if (isRhoManaged) {
+        row.append(btn, el("span", { class: "pill pill-accent", style: "font-size:10px;padding:0 5px;flex:none;" }, "Rho"));
+      } else {
+        const linkBtn = el("button", {
+          type: "button",
+          class: `lib-link-chip${isLinked ? " on" : ""}`,
+          title: isLinked ? L("点击解除与当前项目的关联", "Unlink from active project") : L("点击将该分类关联到当前项目", "Link to active project"),
+        }, isLinked ? L("已关联", "Linked") : L("关联", "Link"));
+        linkBtn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          if (isLinked) {
+            await plugin?.store?.unlinkCollectionFromProject?.(c.key, proj.id);
+            st.toast(L(`已解除分类「${c.name}」关联`, `Unlinked "${c.name}"`));
+          } else {
+            await plugin?.store?.linkCollectionToProject?.(c.key, proj.id);
+            st.toast(L(`已关联分类「${c.name}」到当前项目`, `Linked "${c.name}" to active project`));
+          }
+          await st.reload();
+        });
+        row.append(btn, linkBtn);
+      }
       colScroll.appendChild(row);
     }
   }
@@ -218,11 +248,11 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
   const center = el("section", { class: "lib-list-pane" });
   const topBar = el("div", { class: "pane-toolbar" });
   const searchWrap = el("div", { class: "tool-search", style: "max-width:340px;" });
-  const sInp = el("input", { type: "search", placeholder: "搜索标题、作者、年份、DOI、PMID、标签…" }) as HTMLInputElement;
+  const sInp = el("input", { type: "search", placeholder: L("搜索标题、作者、年份、DOI、PMID、标签…", "Search title, author, year, DOI, PMID, tag…") }) as HTMLInputElement;
   sInp.value = libQuery;
   searchWrap.append(icon("search", 13.5), sInp);
 
-  const styleSel = el("select", { style: "max-width:205px;padding:3px 6px;font-size:12px;", title: "CSL 引用格式" }) as HTMLSelectElement;
+  const styleSel = el("select", { style: "max-width:205px;padding:3px 6px;font-size:12px;", title: L("CSL 引用格式", "CSL Citation Style") }) as HTMLSelectElement;
   const styles = plugin?.native?.listStyles?.() || [{ id: "http://www.zotero.org/styles/apa", title: "APA 7th" }];
   for (const s of styles) {
     const o = el("option", { value: s.id }, s.title);
@@ -231,25 +261,25 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
   }
   styleSel.addEventListener("change", async () => {
     await plugin?.store?.updateManuscript?.(proj.id, { citationStyle: styleSel.value });
-    st.toast("已切换默认 CSL 引用格式。");
+    st.toast(L("已切换默认 CSL 引用格式。", "Updated default CSL citation style."));
   });
 
-  const targetLbl = el("span", { class: "pill pill-accent", title: "点击「插入」时的目标编辑器" },
+  const targetLbl = el("span", { class: "pill pill-accent", title: L("点击「插入」时的目标编辑器", "Target editor for inserts") },
     st.lastActiveEditor?.el.isConnected
-      ? `插入目标：${st.lastActiveEditor.label}`
-      : "插入目标：终稿写作",
+      ? L(`插入目标：${st.lastActiveEditor.label}`, `Target: ${st.lastActiveEditor.label}`)
+      : L("插入目标：终稿写作", "Target: Manuscript"),
   );
   topBar.append(searchWrap, styleSel, targetLbl);
 
   const batchBar = el("div", { class: "lib-batch-bar" });
-  const selInfo = el("span", { style: "font-size:12px;color:var(--color-muted);margin-right:auto;" }, "加载文献中…");
-  const bAll = el("button", { type: "button", class: "small-button" }, "全选");
-  const bClr = el("button", { type: "button", class: "small-button" }, "清空");
-  const bJoin = el("button", { type: "button", class: "small-button verified-btn" }, "加入项目");
-  const bInsKey = el("button", { type: "button", class: "small-button" }, "插入 [@key]");
-  const bInsCsl = el("button", { type: "button", class: "small-button primary" }, "插入 CSL 引文");
-  const bInsBib = el("button", { type: "button", class: "small-button" }, "插入参考文献表");
-  const bMore = el("button", { type: "button", class: "small-button" }, "复制 ▾");
+  const selInfo = el("span", { style: "font-size:12px;color:var(--color-muted);margin-right:auto;" }, L("加载文献中…", "Loading items…"));
+  const bAll = el("button", { type: "button", class: "small-button" }, L("全选", "All"));
+  const bClr = el("button", { type: "button", class: "small-button" }, L("清空", "Clear"));
+  const bJoin = el("button", { type: "button", class: "small-button verified-btn" }, L("加入项目", "Add to Project"));
+  const bInsKey = el("button", { type: "button", class: "small-button" }, L("插入 [@key]", "Insert [@key]"));
+  const bInsCsl = el("button", { type: "button", class: "small-button primary" }, L("插入 CSL 引文", "Insert CSL"));
+  const bInsBib = el("button", { type: "button", class: "small-button" }, L("插入参考文献表", "Insert Bib"));
+  const bMore = el("button", { type: "button", class: "small-button" }, L("复制 ▾", "Copy ▾"));
   batchBar.append(selInfo, bAll, bClr, bJoin, bInsKey, bInsCsl, bInsBib, bMore);
 
   const listWrap = el("div", { class: "lib-items-scroll" });
@@ -269,25 +299,25 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
 
   const updateCount = () => {
     selInfo.textContent = selectedKeys.size > 0
-      ? `已勾选 ${selectedKeys.size} / ${currentPapers.length} 篇`
-      : `共 ${currentPapers.length} 篇文献（勾选或点击单篇即可引用）`;
+      ? L(`已勾选 ${selectedKeys.size} / ${currentPapers.length} 篇`, `${selectedKeys.size} / ${currentPapers.length} selected`)
+      : L(`共 ${currentPapers.length} 篇文献（勾选或点击单篇即可引用）`, `${currentPapers.length} item(s) — select or click to cite`);
   };
 
   const drawDetail = (paper: HydratedPaper | null) => {
     right.textContent = "";
     if (!paper) {
-      right.appendChild(el("div", { class: "empty-state", style: "margin:auto;" }, "点击任意文献查看摘要、PDF 附件、高亮批注与子笔记。"));
+      right.appendChild(el("div", { class: "empty-state", style: "margin:auto;" }, L("点击任意文献查看摘要、PDF 附件、高亮批注与子笔记。", "Select an item to inspect its abstract, PDFs, annotations, and notes.")));
       return;
     }
     const dScroll = el("div", { class: "lib-detail-scroll" });
     const inProj = linkedSet.has(paper.key);
 
     dScroll.appendChild(el("h3", { style: "font-size:15px;font-weight:700;line-height:1.4;" }, paper.title));
-    dScroll.appendChild(el("div", { style: "font-size:12px;color:var(--color-muted);" }, `${paper.authors || "未知作者"} · ${paper.year || "无年份"}${paper.venue ? ` · ${paper.venue}` : ""}`));
+    dScroll.appendChild(el("div", { style: "font-size:12px;color:var(--color-muted);" }, `${paper.authors || L("未知作者", "Unknown")} · ${paper.year || L("无年份", "n.d.")}${paper.venue ? ` · ${paper.venue}` : ""}`));
 
     const metaPills = el("div", { class: "row", style: "gap:4px;" });
     metaPills.appendChild(el("span", { class: "pill pill-accent mono" }, `@${paper.citationKey}`));
-    if (inProj) metaPills.appendChild(el("span", { class: "pill pill-ok" }, "已在项目中"));
+    if (inProj) metaPills.appendChild(el("span", { class: "pill pill-ok" }, L("已在项目中", "In Project")));
     const ids = parseExtraIdentifiers(safeField(paper.item, "extra"));
     if (paper.DOI) metaPills.appendChild(el("span", { class: "pill mono" }, `DOI: ${paper.DOI}`));
     if (paper.PMID) metaPills.appendChild(el("span", { class: "pill mono" }, `PMID: ${paper.PMID}`));
@@ -296,26 +326,26 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
     dScroll.appendChild(metaPills);
 
     const acts = el("div", { class: "row", style: "gap:5px;" });
-    const bToggleProj = el("button", { type: "button", class: `small-button ${inProj ? "danger-btn" : "verified-btn"}` }, inProj ? "移出项目" : "+ 加入项目");
+    const bToggleProj = el("button", { type: "button", class: `small-button ${inProj ? "danger-btn" : "verified-btn"}` }, inProj ? L("移出项目", "Remove") : L("+ 加入项目", "+ Add"));
     bToggleProj.addEventListener("click", async () => {
       if (inProj) {
         await plugin?.store?.removeItemFromProject?.(paper.key, proj.id);
-        st.toast("已移出当前项目。");
+        st.toast(L("已移出当前项目。", "Removed from active project."));
       } else {
         await plugin?.store?.addItemsToProject?.([paper.key], proj.id);
-        st.toast("已加入当前项目。");
+        st.toast(L("已加入当前项目。", "Added to active project."));
       }
       await st.reload();
     });
-    const bKey = el("button", { type: "button", class: "small-button" }, "插入 [@key]");
+    const bKey = el("button", { type: "button", class: "small-button" }, L("插入 [@key]", "Insert [@key]"));
     bKey.addEventListener("click", () => void st.insertIntoTargetEditor(`[@${paper.citationKey}]`, proj));
-    const bCsl = el("button", { type: "button", class: "small-button primary" }, "插入 CSL");
+    const bCsl = el("button", { type: "button", class: "small-button primary" }, L("插入 CSL", "Insert CSL"));
     bCsl.addEventListener("click", async () => {
       const txt = plugin?.native?.formatCSL?.([paper.item], styleSel.value || proj.manuscript.citationStyle, "citation");
       if (txt) await st.insertIntoTargetEditor(txt, proj);
-      else st.toast("未返回 CSL 引文。");
+      else st.toast(L("未返回 CSL 引文。", "No CSL citation returned."));
     });
-    const bLoc = el("button", { type: "button", class: "small-button" }, "Zotero 定位");
+    const bLoc = el("button", { type: "button", class: "small-button" }, L("Zotero 定位", "Locate"));
     bLoc.addEventListener("click", () => z?.getActiveZoteroPane?.()?.selectItem?.(paper.id));
     acts.append(bToggleProj, bKey, bCsl, bLoc);
     dScroll.appendChild(acts);
@@ -330,23 +360,23 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
 
     // Abstract
     if (paper.abstractNote) {
-      dScroll.appendChild(el("div", { class: "field-label", style: "margin-top:6px;" }, "摘要"));
+      dScroll.appendChild(el("div", { class: "field-label", style: "margin-top:6px;" }, L("摘要", "Abstract")));
       dScroll.appendChild(el("div", { class: "lib-abstract" }, paper.abstractNote));
     }
 
     // Attachments (PDF / snapshots)
     const attIDs: number[] = paper.item.getAttachments?.() || [];
     const atts = (attIDs.length ? z?.Items?.get?.(attIDs) || [] : []).filter((a: any) => a && !a.deleted);
-    dScroll.appendChild(el("div", { class: "field-label", style: "margin-top:8px;" }, `附件（${atts.length}）`));
+    dScroll.appendChild(el("div", { class: "field-label", style: "margin-top:8px;" }, L(`附件（${atts.length}）`, `Attachments (${atts.length})`)));
     const allAnnotations: Array<{ att: any; ann: any }> = [];
     if (!atts.length) {
-      dScroll.appendChild(el("div", { style: "font-size:12px;color:var(--color-meta);" }, "暂无附件。"));
+      dScroll.appendChild(el("div", { style: "font-size:12px;color:var(--color-meta);" }, L("暂无附件。", "No attachments.")));
     } else {
       for (const att of atts) {
         const aRow = el("div", { class: "row", style: "justify-content:space-between;padding:5px 8px;border:1px solid var(--color-divider);border-radius:7px;" });
-        const aName = safeField(att, "title") || att.attachmentFilename || "附件";
+        const aName = safeField(att, "title") || att.attachmentFilename || L("附件", "Attachment");
         aRow.appendChild(el("span", { style: "font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" }, aName));
-        const bOpenPdf = el("button", { type: "button", class: "small-button" }, "打开阅读器");
+        const bOpenPdf = el("button", { type: "button", class: "small-button" }, L("打开阅读器", "Open Reader"));
         bOpenPdf.addEventListener("click", () => {
           if (z?.Reader?.open) void z.Reader.open(att.id);
           else z?.getActiveZoteroPane?.()?.selectItem?.(att.id);
@@ -359,13 +389,13 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
       }
     }
 
-    // PDF Full-Text Extraction, Search & AI Deep Read Card (v3.0.0)
+    // PDF Full-Text Extraction, Search & AI Deep Read Card
     const ftCard = el("div", { class: "pdf-ft-card", style: "margin-top:6px;" });
     const ftHead = el("div", { class: "row", style: "justify-content:space-between;gap:6px;" });
-    ftHead.appendChild(el("strong", { style: "font-size:12px;" }, "PDF 全文提取与关键词检索"));
+    ftHead.appendChild(el("strong", { style: "font-size:12px;" }, L("PDF 全文提取与关键词检索", "PDF Full-Text & Search")));
     const ftHeadBtns = el("div", { class: "row", style: "gap:4px;" });
-    const bExtractFt = el("button", { type: "button", class: "small-button verified-btn" }, extractedFtCache.has(paper.key) ? "重新提取全文" : "提取 / 读取全文");
-    const bHarvestAll = el("button", { type: "button", class: "small-button", title: "将此文献全部 PDF 批注一键收录至项目证据库" }, "一键收批注");
+    const bExtractFt = el("button", { type: "button", class: "small-button verified-btn" }, extractedFtCache.has(paper.key) ? L("重新提取全文", "Re-extract") : L("提取 / 读取全文", "Extract Full Text"));
+    const bHarvestAll = el("button", { type: "button", class: "small-button", title: L("将此文献全部 PDF 批注一键收录至项目证据库", "Harvest all PDF annotations into project evidence") }, L("一键收批注", "Harvest Notes"));
     ftHeadBtns.append(bExtractFt, bHarvestAll);
     ftHead.appendChild(ftHeadBtns);
     ftCard.appendChild(ftHead);
@@ -516,9 +546,9 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
     dScroll.appendChild(ftCard);
 
     // Annotations
-    dScroll.appendChild(el("div", { class: "field-label", style: "margin-top:8px;" }, `PDF 高亮与批注（${allAnnotations.length}）`));
+    dScroll.appendChild(el("div", { class: "field-label", style: "margin-top:8px;" }, L(`PDF 高亮与批注（${allAnnotations.length}）`, `PDF Annotations (${allAnnotations.length})`)));
     if (!allAnnotations.length) {
-      dScroll.appendChild(el("div", { style: "font-size:12px;color:var(--color-meta);" }, "暂无 PDF 高亮或批注。"));
+      dScroll.appendChild(el("div", { style: "font-size:12px;color:var(--color-meta);" }, L("暂无 PDF 高亮或批注。", "No PDF annotations yet.")));
     } else {
       for (const { att, ann } of allAnnotations) {
         const text = String(ann.annotationText || "");
@@ -529,27 +559,27 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
         if (text) ac.appendChild(el("div", { style: "font-size:12px;white-space:pre-wrap;" }, text));
         if (comment) ac.appendChild(el("span", { class: "pill pill-warn", style: "white-space:normal;" }, comment));
         const af = el("div", { class: "row", style: "justify-content:space-between;font-size:11px;color:var(--color-meta);" });
-        af.appendChild(el("span", {}, pageLabel ? `第 ${pageLabel} 页` : "高亮"));
+        af.appendChild(el("span", {}, pageLabel ? L(`第 ${pageLabel} 页`, `p. ${pageLabel}`) : L("高亮", "Highlight")));
         const aa = el("div", { class: "row", style: "gap:4px;" });
-        const bJump = el("button", { type: "button", class: "small-button" }, "跳转");
+        const bJump = el("button", { type: "button", class: "small-button" }, L("跳转", "Open"));
         bJump.addEventListener("click", () => void openEvidenceInZotero({
           source: "annotation", id: ann.key, itemKey: paper.key, citationKey: paper.citationKey,
           itemTitle: paper.title, attachmentKey: att.key, attachmentID: att.id,
           annotationKey: ann.key, pageLabel, color, text, comment, createdAt: "",
         }));
-        const bClip = el("button", { type: "button", class: "small-button verified-btn" }, "剪藏");
+        const bClip = el("button", { type: "button", class: "small-button verified-btn" }, L("剪藏", "Clip"));
         bClip.addEventListener("click", async () => {
           await plugin?.store?.addClip?.({
             itemKey: paper.key, citationKey: paper.citationKey, itemTitle: paper.title,
             attachmentKey: att.key, annotationKey: ann.key, pageLabel, color,
             type: String(ann.annotationType || "highlight"), text, comment,
           }, proj.id);
-          st.toast("已剪藏到当前项目证据库。");
+          st.toast(L("已剪藏到当前项目证据库。", "Clipped to project evidence."));
           await st.reload({ soft: true });
         });
-        const bIns = el("button", { type: "button", class: "small-button primary" }, "引用");
+        const bIns = el("button", { type: "button", class: "small-button primary" }, L("引用", "Cite"));
         bIns.addEventListener("click", () => {
-          const quote = `> ${text.replace(/\r?\n/g, "\n> ")}\n> — [@${paper.citationKey}${pageLabel ? `, p.${pageLabel}` : ""}]${comment ? `\n> 批注：${comment}` : ""}\n\n`;
+          const quote = `> ${text.replace(/\r?\n/g, "\n> ")}\n> — [@${paper.citationKey}${pageLabel ? `, p.${pageLabel}` : ""}]${comment ? `\n> ${L("批注", "Note")}: ${comment}` : ""}\n\n`;
           void st.insertIntoTargetEditor(quote, proj);
         });
         aa.append(bJump, bClip, bIns);
@@ -562,18 +592,18 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
     // Child notes
     const noteIDs: number[] = paper.item.getNotes?.() || [];
     const notes = (noteIDs.length ? z?.Items?.get?.(noteIDs) || [] : []).filter((n: any) => n && !n.deleted);
-    dScroll.appendChild(el("div", { class: "field-label", style: "margin-top:8px;" }, `子笔记（${notes.length}）`));
+    dScroll.appendChild(el("div", { class: "field-label", style: "margin-top:8px;" }, L(`子笔记（${notes.length}）`, `Child Notes (${notes.length})`)));
     if (!notes.length) {
-      dScroll.appendChild(el("div", { style: "font-size:12px;color:var(--color-meta);" }, "暂无子笔记。"));
+      dScroll.appendChild(el("div", { style: "font-size:12px;color:var(--color-meta);" }, L("暂无子笔记。", "No child notes.")));
     } else {
       for (const n of notes) {
         const plain = stripHtmlToText(String(n.getNote?.() || ""));
         const nc = el("div", { class: "surface-card col", style: "padding:8px 10px;gap:5px;" });
         nc.appendChild(el("div", { style: "font-size:12px;white-space:pre-wrap;max-height:110px;overflow:auto;" }, plain));
         const nr = el("div", { class: "row", style: "justify-content:flex-end;gap:4px;" });
-        const bCp = el("button", { type: "button", class: "small-button" }, "复制");
-        bCp.addEventListener("click", () => { copyText(plain); st.toast("已复制笔记文本。"); });
-        const bW = el("button", { type: "button", class: "small-button primary" }, "写入编辑器");
+        const bCp = el("button", { type: "button", class: "small-button" }, L("复制", "Copy"));
+        bCp.addEventListener("click", () => { copyText(plain); st.toast(L("已复制笔记文本。", "Note copied.")); });
+        const bW = el("button", { type: "button", class: "small-button primary" }, L("写入编辑器", "Insert"));
         bW.addEventListener("click", () => void st.insertIntoTargetEditor(`${plain}\n— [@${paper.citationKey}]\n\n`, proj));
         nr.append(bCp, bW);
         nc.appendChild(nr);
@@ -617,14 +647,14 @@ export function renderZoteroLibraryView(stage: HTMLElement, proj: ResearchProjec
       const body = el("div", { class: "lib-item-body" });
       const titleLine = el("div", { class: "row", style: "gap:6px;flex-wrap:nowrap;" });
       titleLine.appendChild(el("strong", { class: "lib-item-title" }, p.title));
-      if (inProj) titleLine.appendChild(el("span", { class: "pill pill-ok", style: "flex:none;" }, "项目内"));
+      if (inProj) titleLine.appendChild(el("span", { class: "pill pill-ok", style: "flex:none;" }, L("项目内", "In Project")));
       const subLine = el("div", { class: "lib-item-sub" },
-        `${p.authors || "未知作者"} · ${p.year || "无年份"}${p.venue ? ` · ${p.venue}` : ""} · @${p.citationKey}`,
+        `${p.authors || L("未知作者", "Unknown")} · ${p.year || L("无年份", "n.d.")}${p.venue ? ` · ${p.venue}` : ""} · @${p.citationKey}`,
       );
       const badges = el("div", { class: "row", style: "gap:4px;" });
-      if (p.attCount) badges.appendChild(el("span", { class: "pill" }, `附件 ${p.attCount}`));
-      if (p.annotCount) badges.appendChild(el("span", { class: "pill pill-warn" }, `批注 ${p.annotCount}`));
-      if (p.noteCount) badges.appendChild(el("span", { class: "pill" }, `笔记 ${p.noteCount}`));
+      if (p.attCount) badges.appendChild(el("span", { class: "pill" }, L(`附件 ${p.attCount}`, `Files ${p.attCount}`)));
+      if (p.annotCount) badges.appendChild(el("span", { class: "pill pill-warn" }, L(`批注 ${p.annotCount}`, `Annots ${p.annotCount}`)));
+      if (p.noteCount) badges.appendChild(el("span", { class: "pill" }, L(`笔记 ${p.noteCount}`, `Notes ${p.noteCount}`)));
       const tags = (p.item.getTags?.() || []).slice(0, 2);
       for (const t of tags) badges.appendChild(el("span", { class: "pill pill-accent" }, String(t.tag || "")));
       body.append(titleLine, subLine, badges);

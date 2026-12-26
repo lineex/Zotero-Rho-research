@@ -15,21 +15,18 @@ import {
 import type { NotebookCell, ResearchProject } from "../../runtime/store";
 import {
   AppState,
-  CATEGORY_ZH,
   classifyCategory,
   copyText,
   createStandaloneZoteroNote,
   el,
-  FILE_KIND_ZH,
   FileCategory,
   formatBytes,
   getPlugin,
-  MEDIA_STATUS_ZH,
-  MS_STATUS_ZH,
   renderSafeMarkdown,
   StudioTab,
   svgEl,
 } from "../context";
+import { categoryLabel, fileKindLabel, L, mediaStatusLabel, msStatusLabel } from "../i18n";
 import { icon } from "../icons";
 import { modalAlert, modalConfirm, modalForm, modalPrompt, openRuntimeSettingsModal } from "../modal";
 import { renderZoteroLibraryView } from "./zoteroLibraryView";
@@ -43,15 +40,20 @@ let tableEditMode = false;
 let tableFilter = "";
 let tableSortCol: number | null = null;
 let tableSortAsc = true;
+let focusedTableCol: string | null = null;
+let focusedTableRowIdx: number | null = null;
 let chartType: "scatter" | "boxplot" | "bar" | "line" | "hist" | "pubyear" = "scatter";
 let chartXCol = "";
 let chartYCol = "";
+let focusedChartSummary: { title: string; detail: string; rows: Array<Record<string, string>> } | null = null;
 let consoleCmd = "";
 let msPollTimer: number | null = null;
 let msTocOpen = true;
 const mdModeByTab = new Map<string, "split" | "edit" | "read">();
 const htmlModeByTab = new Map<string, "preview" | "split" | "code">();
+const scriptRunCache = new Map<string, any>();
 let mediaActualSize = false;
+let focusedMediaRegion: { filePath: string; x: number; y: number; w: number; h: number; label: string } | null = null;
 
 function buildMarkdownFormattingBar(ta: HTMLTextAreaElement, onChanged: () => void): HTMLElement {
   const bar = el("div", { class: "md-fmt-bar", role: "toolbar", "aria-label": "Markdown 学术写作工具栏" });
@@ -116,20 +118,20 @@ export function renderStudioView(stage: HTMLElement, proj: ResearchProject, st: 
   // Sub-bar matching 08_rich_studio.png
   const subBar = el("div", { class: "studio-bar" });
   const totalViews = st.leftTabs.length + (st.splitOpen ? st.rightTabs.length : 0);
-  subBar.appendChild(el("span", {}, `${totalViews} 个视图`));
+  subBar.appendChild(el("span", {}, L(`${totalViews} 个视图`, `${totalViews} view(s)`)));
 
   const rGrp = el("div", { class: "row", style: "gap:8px;" });
-  const bTime = el("button", { type: "button", class: `small-button${st.studioTimelineOpen ? " primary" : ""}` }, "按时间");
+  const bTime = el("button", { type: "button", class: `small-button${st.studioTimelineOpen ? " primary" : ""}` }, L("按时间", "Timeline"));
   bTime.addEventListener("click", () => { st.studioTimelineOpen = !st.studioTimelineOpen; renderStudioView(stage, proj, st); });
 
   const modeSeg = el("div", { class: "seg-group" });
-  const bSingle = el("button", { type: "button", class: `seg-btn${!st.splitOpen ? " active" : ""}` }, "单栏工作台");
-  const bSplit = el("button", { type: "button", class: `seg-btn${st.splitOpen ? " active" : ""}` }, "左右分栏");
+  const bSingle = el("button", { type: "button", class: `seg-btn${!st.splitOpen ? " active" : ""}` }, L("单栏工作台", "Single Pane"));
+  const bSplit = el("button", { type: "button", class: `seg-btn${st.splitOpen ? " active" : ""}` }, L("左右分栏", "Split View"));
   bSingle.addEventListener("click", () => { st.splitOpen = false; renderStudioView(stage, proj, st); });
   bSplit.addEventListener("click", () => {
     st.splitOpen = true;
     if (!st.rightTabs.length) {
-      st.rightTabs.push({ id: "manuscript", kind: "manuscript", title: "终稿写作" });
+      st.rightTabs.push({ id: "manuscript", kind: "manuscript", title: L("终稿写作", "Manuscript") });
       st.activeRightTab = "manuscript";
     }
     renderStudioView(stage, proj, st);
@@ -265,16 +267,16 @@ function showAddViewMenu(anchor: HTMLElement, pane: "left" | "right", st: AppSta
   pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 220, rect.left - 80))}px`;
 
   const items: Array<{ tab: StudioTab; desc: string }> = [
-    { tab: { id: "files", kind: "files", title: "文件" }, desc: "浏览项目文件夹" },
-    { tab: { id: "library", kind: "library", title: "Zotero 文库" }, desc: "分类直查与直引" },
-    { tab: { id: "notebook", kind: "notebook", title: "笔记本与终端" }, desc: "JS / R / Python" },
-    { tab: { id: "manuscript", kind: "manuscript", title: "终稿写作" }, desc: "CSL 引用与 3s 同步" },
-    { tab: { id: "docx", kind: "docx", title: "DOCX 修订审阅" }, desc: "Word 修订与批注" },
-    { tab: { id: "table", kind: "table", title: "数据表格与 Diff" }, desc: "CSV/TSV 统计与编辑" },
-    { tab: { id: "chart", kind: "chart", title: "交互图表" }, desc: "SVG 选区绑定" },
-    { tab: { id: "matrix", kind: "matrix", title: "对比矩阵" }, desc: "文献提取表格" },
+    { tab: { id: "files", kind: "files", title: L("文件", "Files") }, desc: L("浏览项目文件夹", "Browse files") },
+    { tab: { id: "library", kind: "library", title: L("Zotero 文库", "Zotero Library") }, desc: L("分类直查与直引", "Collections & cite") },
+    { tab: { id: "notebook", kind: "notebook", title: L("笔记本与终端", "Notebook & Shell") }, desc: "JS / R / Python" },
+    { tab: { id: "manuscript", kind: "manuscript", title: L("终稿写作", "Manuscript") }, desc: L("CSL 引用与 3s 同步", "CSL & 3s sync") },
+    { tab: { id: "docx", kind: "docx", title: L("DOCX 修订审阅", "DOCX Review") }, desc: L("Word 修订与批注", "Track changes") },
+    { tab: { id: "table", kind: "table", title: L("数据表格与 Diff", "Table & Diff") }, desc: L("CSV/TSV 统计与编辑", "CSV stats & diff") },
+    { tab: { id: "chart", kind: "chart", title: L("交互图表", "Charts") }, desc: L("SVG 选区绑定", "Interactive SVG") },
+    { tab: { id: "matrix", kind: "matrix", title: L("对比矩阵", "Matrix") }, desc: L("文献提取表格", "Paper extraction") },
   ];
-  pop.appendChild(el("div", { class: "pop-label" }, "添加到当前窗格"));
+  pop.appendChild(el("div", { class: "pop-label" }, L("添加到当前窗格", "Open View in Pane")));
   for (const it of items) {
     const b = el("button", { type: "button", class: "pop-item" });
     b.append(el("strong", { style: "font-size:12.5px;" }, it.tab.title), el("span", { style: "margin-left:auto;font-size:11px;color:var(--color-meta);" }, it.desc));
@@ -313,46 +315,46 @@ function renderFilesTool(body: HTMLElement, proj: ResearchProject, st: AppState,
 
   const bar = el("div", { class: "tool-bar" });
   const search = el("div", { class: "tool-search" });
-  const inp = el("input", { type: "search", placeholder: "查找文件…" }) as HTMLInputElement;
+  const inp = el("input", { type: "search", placeholder: L("查找文件…", "Find files…") }) as HTMLInputElement;
   inp.value = fileQuery;
   search.append(icon("search", 13.5), inp);
 
-  const newBtn = el("button", { type: "button", class: "small-button primary" }, "+ 新建");
+  const newBtn = el("button", { type: "button", class: "small-button primary" }, L("+ 新建", "+ New"));
   newBtn.addEventListener("click", async () => {
     const res = await modalForm({
-      title: "新建项目文件",
+      title: L("新建项目文件", "New Project File"),
       fields: [
-        { key: "path", label: "相对文件路径", placeholder: "例如：notes/review.md 或 analysis/stats.R 或 data/cohort.csv", required: true },
-        { key: "content", label: "初始内容（可选）", type: "textarea", placeholder: "" },
+        { key: "path", label: L("相对文件路径", "Relative File Path"), placeholder: L("例如：notes/review.md 或 analysis/stats.R 或 data/cohort.csv", "e.g., notes/review.md or analysis/stats.R"), required: true },
+        { key: "content", label: L("初始内容（可选）", "Initial Content (optional)"), type: "textarea", placeholder: "" },
       ],
-      submitLabel: "创建并打开",
+      submitLabel: L("创建并打开", "Create & Open"),
     });
     if (!res) return;
     try {
-      await plugin?.store?.writeProjectTextFile?.(proj.id, res.path.trim(), res.content, { summary: "新建文件" });
+      await plugin?.store?.writeProjectTextFile?.(proj.id, res.path.trim(), res.content, { summary: L("新建文件", "New file") });
       st.openFileInStudio(res.path.trim(), pane);
-      st.toast(`已创建 ${res.path.trim()}`);
+      st.toast(L(`已创建 ${res.path.trim()}`, `Created ${res.path.trim()}`));
       await st.reload();
     } catch (err) {
-      st.showError(`创建文件失败：${err}`);
+      st.showError(L(`创建文件失败：${err}`, `Failed to create file: ${err}`));
     }
   });
 
-  const importBtn = el("button", { type: "button", class: "small-button", title: "从电脑导入 CSV/DOCX/PDF/图片/代码到当前项目" }, "导入文件");
+  const importBtn = el("button", { type: "button", class: "small-button", title: L("从电脑导入 CSV/DOCX/PDF/图片/代码到当前项目", "Import CSV/DOCX/PDF/images/scripts from disk") }, L("导入文件", "Import File"));
   importBtn.addEventListener("click", async () => {
-    const src = await plugin?.actions?.pickFile?.("选择要导入到项目的本地文件");
+    const src = await plugin?.actions?.pickFile?.(L("选择要导入到项目的本地文件", "Select Local File to Import"));
     if (!src) return;
     try {
       const rel = await plugin?.store?.importExternalFile?.(proj.id, src);
-      st.toast(`已导入文件：${rel}`);
+      st.toast(L(`已导入文件：${rel}`, `Imported: ${rel}`));
       st.openFileInStudio(rel, pane);
       await st.reload();
     } catch (err) {
-      st.showError(`导入文件失败：${err}`);
+      st.showError(L(`导入文件失败：${err}`, `Import failed: ${err}`));
     }
   });
 
-  const sampleBtn = el("button", { type: "button", class: "small-button", title: "一键写入 12 个示例文件（CSV v1/v2、R/Py/JS、SVG、带修订 DOCX、bib、笔记）" }, "加载完整示例包");
+  const sampleBtn = el("button", { type: "button", class: "small-button", title: L("一键写入 12 个示例文件（CSV v1/v2、R/Py/JS、SVG、带修订 DOCX、bib、笔记）", "Write 12 sample research files") }, L("加载完整示例包", "Sample Pack"));
   sampleBtn.addEventListener("click", async () => {
     try {
       const res = await plugin?.store?.populateSampleResearchPack?.(proj.id, false);
@@ -382,7 +384,7 @@ function renderFilesTool(body: HTMLElement, proj: ResearchProject, st: AppState,
         : c === "references"
           ? st.papers.length + st.files.filter((f) => classifyCategory(f, proj.manuscript.trackedPath) === "references").length
           : st.files.filter((f) => classifyCategory(f, proj.manuscript.trackedPath) === c).length;
-      const chip = el("button", { type: "button", class: `files-filter${st.filesFilter === c ? " on" : ""}` }, `${CATEGORY_ZH[c]} ${cnt}`);
+      const chip = el("button", { type: "button", class: `files-filter${st.filesFilter === c ? " on" : ""}` }, `${categoryLabel(c)} ${cnt}`);
       chip.addEventListener("click", () => { st.filesFilter = c; drawList(); });
       filters.appendChild(chip);
     }
@@ -404,7 +406,7 @@ function renderFilesTool(body: HTMLElement, proj: ResearchProject, st: AppState,
       btn.append(
         icon(ico, 14.5),
         el("span", { class: "files-name" }, f.path),
-        el("span", { class: "pill" }, FILE_KIND_ZH[f.kind] || f.kind),
+        el("span", { class: "pill" }, fileKindLabel(f.kind)),
         el("span", { class: "files-meta" }, formatBytes(f.bytes)),
       );
       btn.addEventListener("click", () => {
@@ -565,14 +567,177 @@ function renderFileEditorTab(body: HTMLElement, proj: ResearchProject, st: AppSt
     }
   });
 
+  const isScript = /\.(r|py|js)$/i.test(relPath);
+  const scriptLang: "r" | "python" | "js" | null = /\.r$/i.test(relPath)
+    ? "r"
+    : /\.py$/i.test(relPath)
+      ? "python"
+      : /\.js$/i.test(relPath)
+        ? "js"
+        : null;
+
+  const runPanel = el("div", { class: "script-run-drawer", hidden: true });
+
+  const renderRunPanelContent = (res: any) => {
+    if (!scriptLang || !res) {
+      runPanel.hidden = true;
+      return;
+    }
+    runPanel.hidden = false;
+    runPanel.textContent = "";
+    const rHead = el("div", { class: "row", style: "justify-content:space-between;gap:6px;" });
+    rHead.append(
+      el("span", { class: `pill ${res.exitCode === 0 ? "pill-ok" : "pill-err"}` }, L(`退出码 ${res.exitCode} · ${res.durationMs || 0} ms`, `Exit ${res.exitCode} · ${res.durationMs || 0} ms`)),
+      el("span", { style: "font-size:11.5px;color:var(--color-meta);margin-right:auto;" },
+        L(`捕获图表 ${res.plots?.length || 0} 张 · 生成文件 ${res.outputFiles?.length || 0} 个 · 变量 ${Object.keys(res.variables || {}).length} 个`,
+          `Plots ${res.plots?.length || 0} · Files ${res.outputFiles?.length || 0} · Vars ${Object.keys(res.variables || {}).length}`),
+      ),
+    );
+    const bAskAi = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读本次结果", "✨ Ask AI to Interpret"));
+    bAskAi.addEventListener("click", () => {
+      const detail = [
+        `Script: ${relPath} (${scriptLang.toUpperCase()}, exit=${res.exitCode}, ${res.durationMs || 0}ms)`,
+        res.plots?.length ? `Generated plots: ${res.plots.join(", ")}` : "",
+        res.outputFiles?.length ? `Generated files/tables: ${res.outputFiles.join(", ")}` : "",
+        Object.keys(res.variables || {}).length ? `Variables: ${JSON.stringify(res.variables)}` : "",
+        `STDOUT:\n${(res.stdout || "(empty)").slice(0, 1800)}`,
+        res.stderr ? `STDERR:\n${res.stderr.slice(0, 600)}` : "",
+      ].filter(Boolean).join("\n");
+      st.pinAnalysisContext(
+        { kind: "run", title: `${relPath.split("/").pop() || relPath} ${L("结果", "Run")}`, filePath: relPath, detail },
+        {
+          openAgent: true,
+          prefillPrompt: L(
+            `请解读脚本 ${relPath} 的执行结果、统计量含义以及生成的图表/数据文件，并指出需要注意的局限性或下一步分析建议：`,
+            `Interpret the execution output, statistics, and generated plots/tables from ${relPath}, and suggest next checks:`,
+          ),
+        },
+      );
+    });
+    const bHideOut = el("button", { type: "button", class: "icon-button", title: L("收起输出", "Hide Output") }, "×");
+    bHideOut.addEventListener("click", () => {
+      scriptRunCache.delete(modeKey);
+      runPanel.hidden = true;
+    });
+    rHead.append(bAskAi, bHideOut);
+    runPanel.appendChild(rHead);
+
+    // Generated Plots preview cards
+    if (res.plots?.length) {
+      const pRow = el("div", { class: "row", style: "gap:8px;" });
+      for (const pl of res.plots) {
+        const card = el("div", { class: "nb-plot-thumb", style: "cursor:pointer;display:flex;flex-direction:column;gap:4px;" });
+        const img = el("img", { alt: pl, style: "max-height:110px;border-radius:5px;" }) as HTMLImageElement;
+        void plugin?.store?.readProjectBinaryFile?.(proj.id, pl).then(({ bytes }: { bytes: Uint8Array }) => {
+          const ext = pl.split(".").pop()?.toLowerCase();
+          const mime = ext === "svg" ? "image/svg+xml" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/png";
+          const cp = new Uint8Array(bytes.byteLength);
+          cp.set(bytes);
+          img.src = URL.createObjectURL(new Blob([cp], { type: mime }));
+        }).catch(() => {});
+        const acts = el("div", { class: "row", style: "gap:4px;justify-content:space-between;" });
+        const bOpenPl = el("button", { type: "button", class: "small-button" }, L("放大/框选", "Inspect"));
+        bOpenPl.addEventListener("click", () => { st.openFileInStudio(pl, "right"); st.render(); });
+        const bAiPl = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 看图", "✨ AI"));
+        bAiPl.addEventListener("click", () => {
+          st.pinAnalysisContext(
+            { kind: "figure", title: pl.split("/").pop() || pl, filePath: pl, detail: `Plot generated by ${relPath}\nVariables: ${JSON.stringify(res.variables || {})}\nStdout:\n${(res.stdout || "").slice(0, 1200)}` },
+            { openAgent: true, prefillPrompt: L(`请解读脚本 ${relPath} 生成的结果图 ${pl}（说明横纵轴、组间差异与关键结论）：`, `Explain figure ${pl} generated by ${relPath}:`) },
+          );
+        });
+        acts.append(bOpenPl, bAiPl);
+        card.append(img, el("span", { class: "mono", style: "font-size:10.5px;" }, pl), acts);
+        pRow.appendChild(card);
+      }
+      runPanel.appendChild(pRow);
+    }
+
+    // Generated Result Tables / HTML / Reports
+    if (res.outputFiles?.length) {
+      const fRow = el("div", { class: "row", style: "gap:6px;" });
+      fRow.appendChild(el("span", { style: "font-size:11.5px;font-weight:600;color:var(--color-muted);" }, L("新生成结果表/文件：", "Output Files:")));
+      for (const ofp of res.outputFiles) {
+        const chip = el("span", { class: "output-file-chip" });
+        chip.appendChild(el("span", { class: "mono" }, ofp));
+        const bView = el("button", { type: "button", class: "small-button primary" }, L("在分栏查看", "Open"));
+        bView.addEventListener("click", () => { st.openFileInStudio(ofp, "right"); st.render(); });
+        chip.appendChild(bView);
+        fRow.appendChild(chip);
+      }
+      runPanel.appendChild(fRow);
+    }
+
+    // Captured Variables
+    const varEntries = Object.entries(res.variables || {});
+    if (varEntries.length) {
+      const vRow = el("div", { class: "row", style: "gap:4px;" });
+      for (const [k, v] of varEntries.slice(0, 14)) {
+        vRow.appendChild(el("span", { class: "pill pill-accent mono", title: `${k} = ${v}` }, `${k}: ${String(v).slice(0, 36)}`));
+      }
+      runPanel.appendChild(vRow);
+    }
+
+    runPanel.appendChild(el("pre", { class: "console-out", style: "max-height:180px;" },
+      `${res.stdout || L("（无标准输出）", "(no stdout)")}${res.stderr ? `\n\nSTDERR:\n${res.stderr}` : ""}`,
+    ));
+  };
+
+  const executeOpenedScript = async (btnRun?: HTMLButtonElement) => {
+    if (!scriptLang) return;
+    if (btnRun) {
+      btnRun.disabled = true;
+      btnRun.textContent = L("运行中…", "Running…");
+    }
+    runPanel.hidden = false;
+    runPanel.textContent = "";
+    runPanel.appendChild(el("div", { style: "font-size:12px;color:var(--color-meta);" }, L(`正在执行 ${relPath} [${scriptLang.toUpperCase()}]…`, `Running ${relPath} [${scriptLang.toUpperCase()}]…`)));
+    try {
+      await plugin?.store?.writeProjectTextFile?.(proj.id, relPath, ta.value, { author: "user", summary: L("运行前自动保存脚本", "Auto-save before run") });
+      baseContent = ta.value;
+      const res = scriptLang === "js"
+        ? await plugin.workers.runJs(ta.value, proj.id, st.papers)
+        : await plugin.workers.runKernel(scriptLang, ta.value, proj.id);
+      scriptRunCache.set(modeKey, res);
+      await plugin.store.recordRun(proj.id, { kind: scriptLang, codeOrCmd: `# ${relPath}\n${ta.value.slice(0, 240)}`, ...res });
+      renderRunPanelContent(res);
+      await st.reload({ soft: true });
+    } catch (err) {
+      runPanel.textContent = L(`执行失败：${err}`, `Execution failed: ${err}`);
+    } finally {
+      if (btnRun) {
+        btnRun.disabled = false;
+        btnRun.textContent = L("▶ 运行脚本", "▶ Run Script");
+      }
+    }
+  };
+  if (scriptRunCache.has(modeKey)) {
+    renderRunPanelContent(scriptRunCache.get(modeKey));
+  }
+
+  if (isScript && scriptLang) {
+    const bRunScript = el("button", { type: "button", class: "small-button verified-btn", title: L("自动保存并直接运行此脚本，捕获控制台输出、变量、图表与新生成的 CSV 结果表 (Ctrl+Enter)", "Save & run script directly, capturing stdout, plots, and output tables (Ctrl+Enter)") }, L("▶ 运行脚本", "▶ Run Script"));
+    bRunScript.addEventListener("click", () => void executeOpenedScript(bRunScript));
+    const bToNb = el("button", { type: "button", class: "small-button", title: L("发送到交互笔记本分步调试", "Send to Notebook") }, L("送入笔记本", "To Notebook"));
+    bToNb.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("rho:send-to-notebook", { detail: { lang: scriptLang, code: ta.value } }));
+    });
+    bar.append(bRunScript, bToNb);
+    ta.addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+        ev.preventDefault();
+        void executeOpenedScript(bRunScript);
+      }
+    });
+  }
+
   bar.append(histSel, bCite, bLib, bTrack, bSave);
   const fmtBar = isMd
     ? buildMarkdownFormattingBar(ta, () => { if (!preview.hidden) renderSafeMarkdown(preview, ta.value); })
     : null;
   ta.addEventListener("input", () => { if (!preview.hidden) renderSafeMarkdown(preview, ta.value); });
   splitBox.append(ta, preview);
-  if (fmtBar) body.append(bar, fmtBar, splitBox);
-  else body.append(bar, splitBox);
+  if (fmtBar) body.append(bar, fmtBar, splitBox, runPanel);
+  else body.append(bar, splitBox, runPanel);
   applyMode();
 
   void plugin?.store?.readProjectTextFile?.(proj.id, relPath).then(({ content }: { content: string }) => {
@@ -649,7 +814,22 @@ export function renderTableTab(body: HTMLElement, proj: ResearchProject, st: App
           void plugin.store.readProjectTextFile(proj.id, st.diffTablePath).then(({ content: other }: { content: string }) => {
             const diff = diffTables(parseDelimitedTable(other), tbl, 0);
             const dc = el("div", { class: "surface-card col", style: "padding:10px 12px;margin-bottom:8px;" });
-            dc.appendChild(el("strong", { style: "font-size:12.5px;" }, `表格 Diff（${st.diffTablePath} → ${st.activeTablePath}）：新增 ${diff.addedRows.length} 行 · 删除 ${diff.removedRows.length} 行 · 修改 ${diff.changedCells.length} 处 · 未变 ${diff.unchangedRowCount} 行`));
+            const dTop = el("div", { class: "row", style: "justify-content:space-between;gap:6px;" });
+            dTop.appendChild(el("strong", { style: "font-size:12.5px;" }, `表格 Diff（${st.diffTablePath} → ${st.activeTablePath}）：新增 ${diff.addedRows.length} 行 · 删除 ${diff.removedRows.length} 行 · 修改 ${diff.changedCells.length} 处 · 未变 ${diff.unchangedRowCount} 行`));
+            const bAiDiff = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读差异", "✨ Ask AI about Diff"));
+            bAiDiff.addEventListener("click", () => {
+              const summary = [
+                `Diff ${st.diffTablePath} -> ${st.activeTablePath}`,
+                `Added rows: ${diff.addedRows.length}, Removed rows: ${diff.removedRows.length}, Changed cells: ${diff.changedCells.length}`,
+                ...diff.changedCells.slice(0, 20).map((c) => `- ${c.rowKey}.${c.column}: ${c.before} -> ${c.after}`),
+              ].join("\n");
+              st.pinAnalysisContext(
+                { kind: "table", title: `Diff: ${st.activeTablePath}`, filePath: st.activeTablePath || undefined, detail: summary },
+                { openAgent: true, prefillPrompt: L("请分析两版数据表的具体改动（哪些患者/指标变化最大、是否影响主要统计结论）：", "Analyze these table differences and assess their impact on study conclusions:") },
+              );
+            });
+            dTop.appendChild(bAiDiff);
+            dc.appendChild(dTop);
             if (diff.addedColumns.length || diff.removedColumns.length) {
               dc.appendChild(el("div", { style: "font-size:11.5px;color:var(--color-muted);" }, `列变化：+${diff.addedColumns.join(", ") || "无"} / -${diff.removedColumns.join(", ") || "无"}`));
             }
@@ -774,20 +954,160 @@ export function renderTableTab(body: HTMLElement, proj: ResearchProject, st: App
           }
         });
 
-        const bPlot = el("button", { type: "button", class: "small-button primary" }, "去绘图");
-        bPlot.addEventListener("click", () => { st.openTab({ id: "chart", kind: "chart", title: "交互图表" }); st.render(); });
+        const bPlot = el("button", { type: "button", class: "small-button primary" }, L("去绘图", "Plot"));
+        bPlot.addEventListener("click", () => { st.openTab({ id: "chart", kind: "chart", title: L("交互图表", "Charts") }); st.render(); });
 
-        pActs.append(bMd, bCor, bStat, bPlot);
+        const bAiTable = el("button", { type: "button", class: "small-button verified-btn", title: L("将全表结构、统计画像与当前选中部分打包发给 AI 深度分析", "Send table schema, stats, and selection to AI") }, L("✨ AI 分析此表", "✨ AI Analyze Table"));
+        bAiTable.addEventListener("click", () => {
+          const detail = [
+            `Table: ${st.activeTablePath} (${tbl.rows.length} rows x ${tbl.headers.length} cols)`,
+            `Columns:\n${profiles.map((p) => p.type === "number" ? `- ${p.name} (numeric): mean=${p.mean}, sd=${p.sd}, median=${p.median}, range=[${p.min}, ${p.max}], missing=${p.missing}` : `- ${p.name} (categorical): unique=${p.unique}, missing=${p.missing}`).join("\n")}`,
+            `Sample rows (first 5):\n${tbl.rows.slice(0, 5).map((r) => tbl.headers.map((h, i) => `${h}=${r[i] ?? ""}`).join(", ")).join("\n")}`,
+          ].join("\n\n");
+          st.pinAnalysisContext(
+            { kind: "table", title: st.activeTablePath?.split("/").pop() || "Table", filePath: st.activeTablePath || undefined, detail },
+            { openAgent: true, prefillPrompt: L(`请逐列解释数据表 ${st.activeTablePath} 的变量结构、分布特征、潜在异常值，并给出建议的统计检验方案：`, `Explain each column, distribution, potential outliers, and recommended statistical tests for ${st.activeTablePath}:`) },
+          );
+        });
+
+        pActs.append(bMd, bCor, bStat, bPlot, bAiTable);
         pHead.appendChild(pActs);
         profCard.appendChild(pHead);
+        profCard.appendChild(el("div", { style: "font-size:11px;color:var(--color-meta);" }, L("提示：点击任意列标签可高亮解剖该列分布，点击下方任意数据行可查看该条样本每一列对应的含义与队列偏离度。", "Tip: Click any column chip to inspect its distribution, or click any row below to inspect every cell vs the cohort.")));
         const pills = el("div", { class: "row" });
         for (const p of profiles) {
-          pills.appendChild(el("span", { class: `pill ${p.type === "number" ? "pill-accent" : ""}` },
-            p.type === "number" ? `${p.name}：均值 ${p.mean} ± ${p.sd}（中位 ${p.median}）` : `${p.name}：${p.unique} 类（缺失 ${p.missing}）`,
-          ));
+          const isFoc = focusedTableCol === p.name;
+          const colBtn = el("button", {
+            type: "button",
+            class: `small-button ${isFoc ? "primary" : p.type === "number" ? "verified-btn" : ""}`,
+            style: "font-size:11px;min-height:24px;padding:2px 8px;",
+            title: L("点击解剖此列详情与极端值，并可一键送给 AI 解读", "Click to inspect this column and ask AI"),
+          },
+            p.type === "number" ? `${p.name}：${p.mean}±${p.sd}` : `${p.name}：${p.unique}类`,
+          );
+          colBtn.addEventListener("click", () => {
+            focusedTableCol = focusedTableCol === p.name ? null : p.name;
+            drawRows();
+          });
+          pills.appendChild(colBtn);
         }
         profCard.appendChild(pills);
         stage.appendChild(profCard);
+
+        // Focused Column Anatomy Inspector Card
+        if (focusedTableCol && tbl.headers.includes(focusedTableCol)) {
+          const ci = tbl.headers.indexOf(focusedTableCol);
+          const prof = profiles.find((x) => x.name === focusedTableCol);
+          const colCard = el("div", { class: "inspector-card" });
+          const cTop = el("div", { class: "row", style: "justify-content:space-between;gap:6px;" });
+          cTop.appendChild(el("strong", { style: "font-size:12.5px;color:var(--color-accent-strong);" },
+            L(`▥ 列解剖：「${focusedTableCol}」（第 ${ci + 1} 列 · ${prof?.type === "number" ? "数值变量" : "分类变量"}）`,
+              `▥ Column Inspector: "${focusedTableCol}" (Col #${ci + 1} · ${prof?.type === "number" ? "Numeric" : "Categorical"})`),
+          ));
+          const cBtns = el("div", { class: "row", style: "gap:5px;" });
+          let colSummaryText = "";
+          const rawVals = tbl.rows.map((r, idx) => ({ idx, key: r[0] || `#${idx + 1}`, v: r[ci] ?? "" }));
+          if (prof?.type === "number") {
+            const nums = rawVals.map((x) => ({ ...x, n: Number(x.v) })).filter((x) => Number.isFinite(x.n)).sort((a, b) => a.n - b.n);
+            const q = (frac: number) => nums.length ? nums[Math.min(nums.length - 1, Math.floor((nums.length - 1) * frac))].n : NaN;
+            const q1 = q(0.25), q3 = q(0.75);
+            const lowTop = nums.slice(0, 2).map((x) => `${x.key}=${x.n}`).join(", ");
+            const highTop = nums.slice(-2).reverse().map((x) => `${x.key}=${x.n}`).join(", ");
+            colSummaryText = `Column "${focusedTableCol}" (numeric, n=${nums.length}, missing=${prof.missing}): Mean=${prof.mean} ± SD=${prof.sd}, Median=${prof.median} (IQR ${q1}–${q3}), Min–Max=${prof.min}–${prof.max}. Lowest: ${lowTop}; Highest: ${highTop}.`;
+            const kv = el("div", { class: "inspector-kv-grid" });
+            for (const [k, v, sub] of [
+              [L("均值 ± 标准差", "Mean ± SD"), `${prof.mean} ± ${prof.sd}`, L(`有效 ${nums.length} · 缺失 ${prof.missing}`, `Valid ${nums.length} · Missing ${prof.missing}`)],
+              [L("中位数 (IQR)", "Median (IQR)"), `${prof.median} (${q1}–${q3})`, L(`范围 ${prof.min} ~ ${prof.max}`, `Range ${prof.min}–${prof.max}`)],
+              [L("最小样本", "Lowest Samples"), lowTop || "—", L("按首列标识", "By row ID")],
+              [L("最大样本", "Highest Samples"), highTop || "—", L("重点核查离群值", "Check outliers")],
+            ]) {
+              const cell = el("div", { class: "inspector-kv-cell" });
+              cell.append(el("small", {}, k), el("strong", {}, v), el("small", {}, sub));
+              kv.appendChild(cell);
+            }
+            colCard.append(cTop, kv);
+          } else {
+            const counts = new Map<string, number>();
+            for (const x of rawVals) {
+              const k = x.v.trim() || "(空)";
+              counts.set(k, (counts.get(k) || 0) + 1);
+            }
+            const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+            colSummaryText = `Column "${focusedTableCol}" (categorical, unique=${counts.size}, missing=${prof?.missing ?? 0}): ` + sorted.slice(0, 8).map(([k, n]) => `${k}=${n} (${Math.round((n / Math.max(1, tbl.rows.length)) * 100)}%)`).join(", ");
+            const kv = el("div", { class: "inspector-kv-grid" });
+            for (const [val, cnt] of sorted.slice(0, 8)) {
+              const pct = ((cnt / Math.max(1, tbl.rows.length)) * 100).toFixed(1);
+              const cell = el("div", { class: "inspector-kv-cell" });
+              cell.append(el("strong", {}, val), el("small", {}, `${cnt} / ${tbl.rows.length} (${pct}%)`));
+              kv.appendChild(cell);
+            }
+            colCard.append(cTop, kv);
+          }
+          const bAiCol = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读此列", "✨ Ask AI about Column"));
+          bAiCol.addEventListener("click", () => {
+            st.pinAnalysisContext(
+              { kind: "column", title: `${focusedTableCol} (${st.activeTablePath?.split("/").pop()})`, filePath: st.activeTablePath || undefined, detail: colSummaryText },
+              { openAgent: true, prefillPrompt: L(`请解读数据表 ${st.activeTablePath} 中「${focusedTableCol}」列的临床/统计含义、分布偏态与极端样本：`, `Explain the distribution, outliers, and statistical meaning of column "${focusedTableCol}" in ${st.activeTablePath}:`) },
+            );
+          });
+          const bClsCol = el("button", { type: "button", class: "icon-button" }, "×");
+          bClsCol.addEventListener("click", () => { focusedTableCol = null; drawRows(); });
+          cBtns.append(bAiCol, bClsCol);
+          cTop.appendChild(cBtns);
+          stage.appendChild(colCard);
+        }
+
+        // Focused Row & Cell Correspondence Inspector Card
+        if (focusedTableRowIdx !== null && tbl.rows[focusedTableRowIdx]) {
+          const rVals = tbl.rows[focusedTableRowIdx];
+          const rowId = rVals[0] || `#${focusedTableRowIdx + 1}`;
+          const rowCard = el("div", { class: "inspector-card" });
+          const rTop = el("div", { class: "row", style: "justify-content:space-between;gap:6px;" });
+          rTop.appendChild(el("strong", { style: "font-size:12.5px;color:var(--color-accent-strong);" },
+            L(`▤ 单行逐列对应解读：第 ${focusedTableRowIdx + 1} 行（${rowId}）· 已绑定 AI 上下文 ${st.selectedDataRows.length} 行`,
+              `▤ Row Correspondence: Row #${focusedTableRowIdx + 1} (${rowId}) · ${st.selectedDataRows.length} pinned`),
+          ));
+          const rBtns = el("div", { class: "row", style: "gap:5px;" });
+          const bAiRow = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读所选行", "✨ Ask AI about Selection"));
+          const kv = el("div", { class: "inspector-kv-grid" });
+          const rowObj: Record<string, string> = {};
+          const rowComparisons: string[] = [];
+          tbl.headers.forEach((h, i) => {
+            const v = rVals[i] ?? "";
+            rowObj[h] = v;
+            const prof = profiles[i];
+            let note = "";
+            if (prof?.type === "number" && v !== "" && Number.isFinite(Number(v)) && prof.mean !== undefined) {
+              const diff = Number(v) - prof.mean;
+              const zStr = prof.sd && prof.sd > 0 ? ` (${diff >= 0 ? "+" : ""}${(diff / prof.sd).toFixed(1)} SD)` : "";
+              note = L(`均值 ${prof.mean} · ${diff >= 0 ? "高于" : "低于"} ${Math.abs(diff).toFixed(2)}${zStr}`, `Mean ${prof.mean} (${diff >= 0 ? "+" : ""}${diff.toFixed(2)}${zStr})`);
+            } else if (prof) {
+              const sameCnt = tbl.rows.filter((x) => (x[i] ?? "") === v).length;
+              note = L(`同类占 ${Math.round((sameCnt / Math.max(1, tbl.rows.length)) * 100)}% (${sameCnt}/${tbl.rows.length})`, `${sameCnt}/${tbl.rows.length} (${Math.round((sameCnt / Math.max(1, tbl.rows.length)) * 100)}%)`);
+            }
+            rowComparisons.push(`${h}=${v} [${note}]`);
+            const cell = el("div", { class: "inspector-kv-cell" });
+            cell.append(el("small", {}, h), el("strong", {}, v || "—"), el("small", {}, note));
+            kv.appendChild(cell);
+          });
+          bAiRow.addEventListener("click", () => {
+            st.pinAnalysisContext(
+              {
+                kind: "row",
+                title: L(`样本 ${rowId}（共选 ${Math.max(1, st.selectedDataRows.length)} 行）`, `Row ${rowId} (${Math.max(1, st.selectedDataRows.length)} selected)`),
+                filePath: st.activeTablePath || undefined,
+                detail: `Selected Row #${focusedTableRowIdx! + 1} (${rowId}) vs cohort:\n${rowComparisons.join("\n")}\n\nAll selected rows (${st.selectedDataRows.length}): ${JSON.stringify(st.selectedDataRows.slice(0, 15))}`,
+              },
+              { openAgent: true, prefillPrompt: L(`请解读样本 ${rowId}（及我已勾选的数据行）的各项指标含义，对比全队列均值指出异常特征与临床解释：`, `Interpret row ${rowId} (and selected rows) compared to the cohort mean, highlighting notable features:`) },
+            );
+          });
+          const bClsRow = el("button", { type: "button", class: "icon-button" }, "×");
+          bClsRow.addEventListener("click", () => { focusedTableRowIdx = null; drawRows(); });
+          rBtns.append(bAiRow, bClsRow);
+          rTop.appendChild(rBtns);
+          rowCard.append(rTop, kv);
+          stage.appendChild(rowCard);
+        }
 
         const q = tableFilter.trim().toLowerCase();
         const indexed = tbl.rows.map((row, rawIdx) => ({ row, rawIdx })).filter(({ row }) => !q || row.join(" ").toLowerCase().includes(q));
@@ -814,10 +1134,14 @@ export function renderTableTab(body: HTMLElement, proj: ResearchProject, st: App
         htr.appendChild(el("th", {}, "#"));
         tbl.headers.forEach((h, cIdx) => {
           const mark = tableSortCol === cIdx ? (tableSortAsc ? " ↑" : " ↓") : "";
-          const th = el("th", { class: "sortable-th", title: "点击按此列升序/降序排列" }, `${h}${mark}`);
-          th.addEventListener("click", () => {
-            if (tableSortCol === cIdx) tableSortAsc = !tableSortAsc;
-            else { tableSortCol = cIdx; tableSortAsc = true; }
+          const th = el("th", { class: `sortable-th${focusedTableCol === h ? " col-focused" : ""}`, title: L("点击排序（Shift+点击解剖此列）", "Click to sort (Shift+Click to inspect column)") }, `${h}${mark}`);
+          th.addEventListener("click", (ev) => {
+            if (ev.shiftKey) {
+              focusedTableCol = focusedTableCol === h ? null : h;
+            } else {
+              if (tableSortCol === cIdx) tableSortAsc = !tableSortAsc;
+              else { tableSortCol = cIdx; tableSortAsc = true; }
+            }
             drawRows();
           });
           htr.appendChild(th);
@@ -839,7 +1163,7 @@ export function renderTableTab(body: HTMLElement, proj: ResearchProject, st: App
               td.appendChild(inp);
               tr.appendChild(td);
             } else {
-              tr.appendChild(el("td", {}, val));
+              tr.appendChild(el("td", { class: focusedTableCol === tbl.headers[cIdx] ? "col-focused" : "" }, val));
             }
           });
           if (tableEditMode) {
@@ -849,14 +1173,17 @@ export function renderTableTab(body: HTMLElement, proj: ResearchProject, st: App
             tdDel.appendChild(bd);
             tr.appendChild(tdDel);
           } else {
+            if (focusedTableRowIdx === rawIdx) tr.classList.add("row-selected");
             tr.addEventListener("click", () => {
               const obj: Record<string, string> = {};
               tbl.headers.forEach((h, i) => { obj[h] = row[i] ?? ""; });
               const key = JSON.stringify(obj);
               const found = st.selectedDataRows.findIndex((x) => JSON.stringify(x) === key);
-              if (found >= 0) { st.selectedDataRows.splice(found, 1); tr.classList.remove("row-selected"); }
-              else { st.selectedDataRows.push(obj); tr.classList.add("row-selected"); }
-              st.toast(`已绑定 ${st.selectedDataRows.length} 行数据至智能体上下文`);
+              if (found >= 0) { st.selectedDataRows.splice(found, 1); }
+              else { st.selectedDataRows.push(obj); }
+              focusedTableRowIdx = rawIdx;
+              drawRows();
+              st.toast(L(`已查看第 ${rawIdx + 1} 行对应详情（已选 ${st.selectedDataRows.length} 行）`, `Inspecting row #${rawIdx + 1} (${st.selectedDataRows.length} selected)`));
             });
           }
           tb.appendChild(tr);
@@ -938,11 +1265,60 @@ function renderChartTab(body: HTMLElement, proj: ResearchProject, st: AppState):
     st.toast(`已保存图表至 ${rel}（可在文件或图片批注中查看）！`);
     await st.reload({ soft: true });
   });
-  const bClr = el("button", { type: "button", class: "small-button" }, `清空选区（${st.selectedDataRows.length}）`);
-  bClr.addEventListener("click", () => { st.selectedDataRows = []; renderChartTab(body, proj, st); });
+  const bClr = el("button", { type: "button", class: "small-button" }, L(`清空选区（${st.selectedDataRows.length}）`, `Clear (${st.selectedDataRows.length})`));
+  bClr.addEventListener("click", () => { st.selectedDataRows = []; focusedChartSummary = null; renderChartTab(body, proj, st); });
 
-  bar.append(tSel, xSel, ySel, bSvg, bSaveFig, bClr);
+  const bAiChart = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读此图", "✨ Ask AI about Chart"));
+  bAiChart.addEventListener("click", () => {
+    const detail = focusedChartSummary
+      ? `${focusedChartSummary.title}\n${focusedChartSummary.detail}\nSelected rows (${st.selectedDataRows.length}): ${JSON.stringify(st.selectedDataRows.slice(0, 15))}`
+      : `Chart type: ${chartType}, Table: ${st.activeTablePath || "(Zotero papers)"}, X=${chartXCol}, Y=${chartYCol}, Selected points=${st.selectedDataRows.length}. Rows: ${JSON.stringify(st.selectedDataRows.slice(0, 15))}`;
+    st.pinAnalysisContext(
+      { kind: "chart", title: `${chartType}: ${chartXCol || "X"} vs ${chartYCol || "Y"}`, filePath: st.activeTablePath || undefined, detail },
+      { openAgent: true, prefillPrompt: L(`请解读当前图表（${chartType}，${chartXCol} vs ${chartYCol}）及我点选的数据点含义、趋势与离群点：`, `Interpret this ${chartType} chart (${chartXCol} vs ${chartYCol}) and the selected points:`) },
+    );
+  });
+
+  bar.append(tSel, xSel, ySel, bSvg, bSaveFig, bClr, bAiChart);
   body.append(bar, stage);
+
+  const renderChartInspector = (container: HTMLElement) => {
+    const existing = container.querySelector(".chart-inspector-slot");
+    if (existing) existing.remove();
+    const slot = el("div", { class: "chart-inspector-slot", style: "margin-top:10px;" });
+    if (!focusedChartSummary) {
+      slot.appendChild(el("div", { class: "surface-card", style: "padding:8px 12px;font-size:12px;color:var(--color-meta);" },
+        L("💡 点击图中任意散点、柱条或箱体，下方将立即显示它对应的原始样本每一列数值、残差/四分位数，并可一键送给 AI 解读。",
+          "💡 Click any point, bar, or box above to inspect its exact underlying row values, quartiles/residuals, and ask AI."),
+      ));
+      container.appendChild(slot);
+      return;
+    }
+    const card = el("div", { class: "inspector-card" });
+    const top = el("div", { class: "row", style: "justify-content:space-between;gap:6px;" });
+    top.appendChild(el("strong", { style: "font-size:12.5px;color:var(--color-accent-strong);" }, `◔ ${focusedChartSummary.title}`));
+    const bAskPt = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读选中部分", "✨ Ask AI about Point/Group"));
+    bAskPt.addEventListener("click", () => {
+      st.pinAnalysisContext(
+        { kind: "chart", title: focusedChartSummary!.title, filePath: st.activeTablePath || undefined, detail: `${focusedChartSummary!.detail}\nRows: ${JSON.stringify(focusedChartSummary!.rows.slice(0, 12))}` },
+        { openAgent: true, prefillPrompt: L(`请重点解读我在图表中点选的「${focusedChartSummary!.title}」对应的数据含义及为何呈现该位置：`, `Explain the selected chart element "${focusedChartSummary!.title}" and its underlying values:`) },
+      );
+    });
+    top.appendChild(bAskPt);
+    card.appendChild(top);
+    card.appendChild(el("div", { style: "font-size:12px;color:var(--color-muted);white-space:pre-line;" }, focusedChartSummary.detail));
+    if (focusedChartSummary.rows.length === 1) {
+      const kv = el("div", { class: "inspector-kv-grid" });
+      for (const [k, v] of Object.entries(focusedChartSummary.rows[0])) {
+        const cell = el("div", { class: "inspector-kv-cell" });
+        cell.append(el("small", {}, k), el("strong", {}, v || "—"));
+        kv.appendChild(cell);
+      }
+      card.appendChild(kv);
+    }
+    slot.appendChild(card);
+    container.appendChild(slot);
+  };
 
   const draw = (tbl: ParsedTable | null) => {
     stage.textContent = "";
@@ -1066,7 +1442,7 @@ function renderChartTab(body: HTMLElement, proj: ResearchProject, st: AppState):
         svg.appendChild(svgEl("line", { x1: cx, y1: ys(wHigh), x2: cx, y2: ys(wLow), stroke: color, "stroke-width": 1.6, "stroke-dasharray": "3 2" }));
         svg.appendChild(svgEl("line", { x1: cx - boxW * 0.28, y1: ys(wHigh), x2: cx + boxW * 0.28, y2: ys(wHigh), stroke: color, "stroke-width": 1.6 }));
         svg.appendChild(svgEl("line", { x1: cx - boxW * 0.28, y1: ys(wLow), x2: cx + boxW * 0.28, y2: ys(wLow), stroke: color, "stroke-width": 1.6 }));
-        svg.appendChild(svgEl("rect", {
+        const boxRect = svgEl("rect", {
           x: cx - boxW / 2,
           y: ys(q3),
           width: boxW,
@@ -1076,7 +1452,25 @@ function renderChartTab(body: HTMLElement, proj: ResearchProject, st: AppState):
           "fill-opacity": 0.16,
           stroke: color,
           "stroke-width": 1.8,
-        }));
+          style: "cursor:pointer;",
+        });
+        boxRect.addEventListener("click", () => {
+          const groupRows = arr.map((pt) => {
+            const o: Record<string, string> = {};
+            tbl.headers.forEach((h, k) => { o[h] = pt.row[k] ?? ""; });
+            return o;
+          });
+          focusedChartSummary = {
+            title: L(`分组箱体：${gName}（n=${arr.length}）`, `Group Box: ${gName} (n=${arr.length})`),
+            detail: L(
+              `变量 ${chartYCol} 在「${gName}」组分布：中位数=${med.toFixed(2)}，四分位距 IQR=${iqr.toFixed(2)}（Q1=${q1.toFixed(2)} ~ Q3=${q3.toFixed(2)}），须线范围 ${wLow.toFixed(2)} ~ ${wHigh.toFixed(2)}`,
+              `${chartYCol} in "${gName}": Median=${med.toFixed(2)}, IQR=${iqr.toFixed(2)} (Q1=${q1.toFixed(2)}–Q3=${q3.toFixed(2)}), whiskers ${wLow.toFixed(2)}–${wHigh.toFixed(2)}`,
+            ),
+            rows: groupRows,
+          };
+          renderChartInspector(stage);
+        });
+        svg.appendChild(boxRect);
         svg.appendChild(svgEl("line", { x1: cx - boxW / 2, y1: ys(med), x2: cx + boxW / 2, y2: ys(med), stroke: color, "stroke-width": 2.6 }));
         svg.appendChild(svgEl("text", { x: cx + boxW / 2 + 5, y: ys(med) + 4, "font-size": 10.5, fill: color, "font-weight": 600 }, med.toFixed(2)));
 
@@ -1087,15 +1481,26 @@ function renderChartTab(body: HTMLElement, proj: ResearchProject, st: AppState):
             const obj: Record<string, string> = {};
             tbl.headers.forEach((h, k) => { obj[h] = pt.row[k] ?? ""; });
             st.selectedDataRows.push(obj);
-            st.toast(`已绑定第 ${pt.rowIdx + 1} 行至智能体上下文（共 ${st.selectedDataRows.length} 行）`);
+            const idLbl = pt.row[0] || `#${pt.rowIdx + 1}`;
+            focusedChartSummary = {
+              title: L(`散点样本 ${idLbl}（${gName} · ${chartYCol}=${pt.val}）`, `Sample ${idLbl} (${gName} · ${chartYCol}=${pt.val})`),
+              detail: L(
+                `属于「${gName}」组（组中位=${med.toFixed(2)}，Q1=${q1.toFixed(2)}，Q3=${q3.toFixed(2)}）；该点偏离组中位数 ${(pt.val - med >= 0 ? "+" : "")}${(pt.val - med).toFixed(2)}`,
+                `Group "${gName}" (median=${med.toFixed(2)}, Q1=${q1.toFixed(2)}, Q3=${q3.toFixed(2)}); delta from median: ${(pt.val - med >= 0 ? "+" : "")}${(pt.val - med).toFixed(2)}`,
+              ),
+              rows: [obj],
+            };
+            renderChartInspector(stage);
+            st.toast(L(`已查看并绑定样本 ${idLbl}（共 ${st.selectedDataRows.length} 行）`, `Pinned sample ${idLbl} (${st.selectedDataRows.length} selected)`));
           });
           svg.appendChild(dot);
         });
         svg.appendChild(svgEl("text", { x: cx, y: H - 16, "text-anchor": "middle", "font-size": 11.5, fill: "var(--color-ink, #20212b)", "font-weight": 600 }, `${gName} (n=${arr.length})`));
       });
-      svg.appendChild(svgEl("text", { x: W / 2, y: 16, "text-anchor": "middle", "font-size": 11.5, fill: "var(--color-meta, #676a79)" }, `分组箱线图：按 ${chartXCol} 对比 ${chartYCol}（中位数 / IQR / 个体散点）`));
+      svg.appendChild(svgEl("text", { x: W / 2, y: 16, "text-anchor": "middle", "font-size": 11.5, fill: "var(--color-meta, #676a79)" }, `分组箱线图：按 ${chartXCol} 对比 ${chartYCol}（点击箱体或散点查看对应样本）`));
       card.appendChild(svg);
       stage.appendChild(card);
+      renderChartInspector(stage);
       return;
     }
 
@@ -1148,12 +1553,14 @@ function renderChartTab(body: HTMLElement, proj: ResearchProject, st: AppState):
           svg.appendChild(svgEl("text", { x: xx, y: pad.t + ph + 15, "text-anchor": "middle", "font-size": 10, fill: "var(--color-meta, #676a79)" }, Number.isInteger(xv) ? String(xv) : xv.toFixed(1)));
         }
       }
+      let regModel: { slope: number; intercept: number; r2: number; r: number } | null = null;
       if (chartType === "line") {
         const d = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${xs(allNum ? p.xNum : i)} ${ys(p.yNum)}`).join(" ");
         svg.appendChild(svgEl("path", { d, fill: "none", stroke: "#5046c8", "stroke-width": 2.2 }));
       } else if (chartType === "scatter" && allNum && pts.length >= 2 && xMax > xMin) {
         try {
           const reg = linearRegression(pts.map((p) => p.xNum), pts.map((p) => p.yNum));
+          regModel = reg;
           const y1 = reg.intercept + reg.slope * xMin;
           const y2 = reg.intercept + reg.slope * xMax;
           svg.appendChild(svgEl("line", {
@@ -1184,14 +1591,31 @@ function renderChartTab(body: HTMLElement, proj: ResearchProject, st: AppState):
           tbl.headers.forEach((h, k) => { obj[h] = p.row[k] ?? ""; });
           st.selectedDataRows.push(obj);
           dot.setAttribute("fill", "#168361");
-          st.toast(`已绑定第 ${p.rowIdx + 1} 行至智能体上下文（共 ${st.selectedDataRows.length} 行）`);
+          const idLbl = p.row[0] || `#${p.rowIdx + 1}`;
+          let residNote = "";
+          if (regModel && Number.isFinite(p.xNum)) {
+            const pred = regModel.intercept + regModel.slope * p.xNum;
+            const resid = p.yNum - pred;
+            residNote = L(
+              `\n回归预测值=${pred.toFixed(2)}，残差 Δ=${resid >= 0 ? "+" : ""}${resid.toFixed(2)}（R²=${regModel.r2}）`,
+              `\nPredicted=${pred.toFixed(2)}, Residual=${resid >= 0 ? "+" : ""}${resid.toFixed(2)} (R²=${regModel.r2})`,
+            );
+          }
+          focusedChartSummary = {
+            title: L(`样本 ${idLbl}（${chartXCol}=${p.row[xi] ?? i}, ${chartYCol}=${p.yNum}）`, `Sample ${idLbl} (${chartXCol}=${p.row[xi] ?? i}, ${chartYCol}=${p.yNum})`),
+            detail: L(`来源表：${st.activeTablePath} · 第 ${p.rowIdx + 1} 行${residNote}`, `Source: ${st.activeTablePath} · Row #${p.rowIdx + 1}${residNote}`),
+            rows: [obj],
+          };
+          renderChartInspector(stage);
+          st.toast(L(`已查看并绑定第 ${p.rowIdx + 1} 行（共 ${st.selectedDataRows.length} 行）`, `Inspecting row #${p.rowIdx + 1} (${st.selectedDataRows.length} selected)`));
         });
         svg.appendChild(dot);
       });
     }
-    svg.appendChild(svgEl("text", { x: W / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "var(--color-meta, #676a79)" }, `${chartXCol} vs ${chartYCol}（点击任意数据点可绑定到智能体分支上下文）`));
+    svg.appendChild(svgEl("text", { x: W / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "var(--color-meta, #676a79)" }, `${chartXCol} vs ${chartYCol}（点击任意数据点查看完整样本字段并送 AI 解读）`));
     card.appendChild(svg);
     stage.appendChild(card);
+    renderChartInspector(stage);
   };
 
   if (chartType === "pubyear") draw(null);
@@ -1327,7 +1751,7 @@ function renderNotebookTab(body: HTMLElement, proj: ResearchProject, st: AppStat
 
   const executeCell = async (cell: NotebookCell, outEl: HTMLElement, varsEl: HTMLElement, plotsEl: HTMLElement, btnRun: HTMLButtonElement) => {
     btnRun.disabled = true;
-    outEl.textContent = `正在运行 [${cell.lang.toUpperCase()}]…`;
+    outEl.textContent = L(`正在运行 [${cell.lang.toUpperCase()}]…`, `Running [${cell.lang.toUpperCase()}]…`);
     try {
       const res = cell.lang === "js"
         ? await plugin.workers.runJs(cell.code, proj.id, st.papers)
@@ -1337,6 +1761,7 @@ function renderNotebookTab(body: HTMLElement, proj: ResearchProject, st: AppStat
       cell.exitCode = res.exitCode;
       cell.durationMs = res.durationMs || 0;
       cell.plots = res.plots || [];
+      cell.outputFiles = res.outputFiles || [];
       cell.variables = res.variables || {};
       cell.updatedAt = new Date().toISOString();
       await plugin.store.recordRun(proj.id, { kind: cell.lang, codeOrCmd: cell.code, ...res });
@@ -1344,7 +1769,7 @@ function renderNotebookTab(body: HTMLElement, proj: ResearchProject, st: AppStat
       renderCellOutput(cell, outEl, varsEl, plotsEl);
       await st.reload({ soft: true });
     } catch (err) {
-      outEl.textContent = `执行异常：${err}`;
+      outEl.textContent = L(`执行异常：${err}`, `Execution error: ${err}`);
     } finally {
       btnRun.disabled = false;
     }
@@ -1352,19 +1777,46 @@ function renderNotebookTab(body: HTMLElement, proj: ResearchProject, st: AppStat
 
   const renderCellOutput = (cell: NotebookCell, outEl: HTMLElement, varsEl: HTMLElement, plotsEl: HTMLElement) => {
     if (cell.exitCode === null && !cell.stdout && !cell.stderr) {
-      outEl.textContent = "按 Ctrl+Enter 或点击「运行」执行此单元格。";
+      outEl.textContent = L("按 Ctrl+Enter 或点击「运行」执行此单元格。", "Press Ctrl+Enter or click Run to execute this cell.");
     } else {
-      outEl.textContent = `[${cell.lang.toUpperCase()} 退出码=${cell.exitCode} · ${cell.durationMs} ms]\n${cell.stdout}${cell.stderr ? `\n错误输出：\n${cell.stderr}` : ""}`;
+      outEl.textContent = `[${cell.lang.toUpperCase()} ${L("退出码", "exit")}=${cell.exitCode} · ${cell.durationMs} ms]\n${cell.stdout}${cell.stderr ? `\n${L("错误输出", "STDERR")}:\n${cell.stderr}` : ""}`;
     }
     varsEl.textContent = "";
+    if (cell.exitCode !== null) {
+      const bAskCell = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读此单元格结果", "✨ Ask AI to Interpret"));
+      bAskCell.addEventListener("click", () => {
+        const detail = [
+          `Notebook Cell: ${cell.title} (${cell.lang.toUpperCase()}, exit=${cell.exitCode}, ${cell.durationMs}ms)`,
+          `Code:\n${cell.code.slice(0, 900)}`,
+          cell.plots?.length ? `Plots: ${cell.plots.join(", ")}` : "",
+          cell.outputFiles?.length ? `Generated tables/files: ${cell.outputFiles.join(", ")}` : "",
+          Object.keys(cell.variables || {}).length ? `Variables: ${JSON.stringify(cell.variables)}` : "",
+          `STDOUT:\n${(cell.stdout || "").slice(0, 1600)}`,
+          cell.stderr ? `STDERR:\n${cell.stderr.slice(0, 600)}` : "",
+        ].filter(Boolean).join("\n");
+        st.pinAnalysisContext(
+          { kind: "run", title: cell.title, detail },
+          { openAgent: true, prefillPrompt: L(`请解读笔记本单元格「${cell.title}」的统计输出、变量与生成的图表/表格，给出科研结论表达建议：`, `Interpret the statistical results and outputs of "${cell.title}" and draft publication-ready wording:`) },
+        );
+      });
+      varsEl.appendChild(bAskCell);
+    }
     for (const [k, v] of Object.entries(cell.variables || {})) {
-      varsEl.appendChild(el("span", { class: "pill pill-accent" }, `${k}: ${String(v).slice(0, 32)}`));
+      varsEl.appendChild(el("span", { class: "pill pill-accent mono", title: `${k} = ${v}` }, `${k}: ${String(v).slice(0, 36)}`));
     }
     plotsEl.textContent = "";
+    for (const ofp of cell.outputFiles || []) {
+      const chip = el("span", { class: "output-file-chip" });
+      chip.appendChild(el("span", { class: "mono" }, `📄 ${ofp}`));
+      const bOpen = el("button", { type: "button", class: "small-button primary" }, L("查看表/文件", "Open"));
+      bOpen.addEventListener("click", () => { st.openFileInStudio(ofp, st.splitOpen ? "right" : "left"); st.render(); });
+      chip.appendChild(bOpen);
+      plotsEl.appendChild(chip);
+    }
     for (const pl of cell.plots || []) {
-      const card = el("button", { type: "button", class: "nb-plot-thumb", title: `点击打开图片批注：${pl}` });
-      const img = el("img", { alt: pl }) as HTMLImageElement;
-      card.append(img, el("span", { class: "mono", style: "font-size:10.5px;" }, pl));
+      const card = el("div", { class: "nb-plot-thumb", style: "display:flex;flex-direction:column;gap:5px;padding:6px;" });
+      const img = el("img", { alt: pl, style: "cursor:pointer;max-height:130px;border-radius:5px;" }) as HTMLImageElement;
+      img.addEventListener("click", () => { st.openFileInStudio(pl); st.render(); });
       void plugin?.store?.readProjectBinaryFile?.(proj.id, pl).then(({ bytes }: { bytes: Uint8Array }) => {
         const ext = pl.split(".").pop()?.toLowerCase();
         const mime = ext === "svg" ? "image/svg+xml" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/png";
@@ -1372,7 +1824,18 @@ function renderNotebookTab(body: HTMLElement, proj: ResearchProject, st: AppStat
         cp.set(bytes);
         img.src = URL.createObjectURL(new Blob([cp], { type: mime }));
       }).catch(() => {});
-      card.addEventListener("click", () => { st.openFileInStudio(pl); st.render(); });
+      const actRow = el("div", { class: "row", style: "gap:4px;justify-content:space-between;" });
+      const bZoom = el("button", { type: "button", class: "small-button" }, L("放大/框选", "Inspect"));
+      bZoom.addEventListener("click", () => { st.openFileInStudio(pl); st.render(); });
+      const bAiPlot = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 看图", "✨ Ask AI"));
+      bAiPlot.addEventListener("click", () => {
+        st.pinAnalysisContext(
+          { kind: "figure", title: pl.split("/").pop() || pl, filePath: pl, detail: `Plot from cell "${cell.title}" (${cell.lang})\nVariables: ${JSON.stringify(cell.variables || {})}\nStdout:\n${(cell.stdout || "").slice(0, 1200)}` },
+          { openAgent: true, prefillPrompt: L(`请解读由「${cell.title}」生成的图表 ${pl}，说明各部分对应的指标含义与主要发现：`, `Explain figure ${pl} produced by "${cell.title}":`) },
+        );
+      });
+      actRow.append(bZoom, bAiPlot);
+      card.append(img, el("span", { class: "mono", style: "font-size:10.5px;" }, pl), actRow);
       plotsEl.appendChild(card);
     }
   };
@@ -1540,12 +2003,12 @@ function renderManuscriptTab(body: HTMLElement, proj: ResearchProject, st: AppSt
   trackBar.append(
     el("span", { class: `pill ${proj.manuscript.status === "missing" ? "pill-err" : "pill-ok"}` },
       proj.manuscript.trackedPath
-        ? `终稿追踪：${proj.manuscript.trackedPath}（${MS_STATUS_ZH[proj.manuscript.status] || proj.manuscript.status}）`
-        : "内置文稿草稿",
+        ? `${L("终稿追踪", "Tracked")}: ${proj.manuscript.trackedPath} (${msStatusLabel(proj.manuscript.status)})`
+        : L("内置文稿草稿", "Built-in Draft"),
     ),
   );
   const pickSel = el("select", { style: "padding:3px 6px;font-size:12px;" }) as HTMLSelectElement;
-  pickSel.appendChild(el("option", { value: "" }, "选择终稿文件…"));
+  pickSel.appendChild(el("option", { value: "" }, L("选择终稿文件…", "Select manuscript file…")));
   for (const f of st.files.filter((x) => x.kind === "markdown" || x.kind === "code" || x.kind === "docx" || x.kind === "text")) {
     const o = el("option", { value: f.path }, f.path);
     if (f.path === proj.manuscript.trackedPath) o.selected = true;
@@ -1783,14 +2246,14 @@ export function renderDocxTab(body: HTMLElement, proj: ResearchProject, st: AppS
   }
   sel.addEventListener("change", () => { st.activeDocxPath = sel.value || null; renderDocxTab(body, proj, st); });
 
-  const bGen = el("button", { type: "button", class: "small-button primary" }, "从终稿生成 .docx");
+  const bGen = el("button", { type: "button", class: "small-button primary" }, L("从终稿生成 .docx", "Export .docx"));
   bGen.addEventListener("click", async () => {
     await plugin?.store?.exportManuscriptAsDocx?.(proj.id);
     st.activeDocxPath = "manuscript.docx";
-    st.toast("已生成 manuscript.docx。");
+    st.toast(L("已生成 manuscript.docx。", "Generated manuscript.docx."));
     await st.reload();
   });
-  const bDemoDocx = el("button", { type: "button", class: "small-button verified-btn" }, "生成示例修订稿");
+  const bDemoDocx = el("button", { type: "button", class: "small-button verified-btn" }, L("生成示例修订稿", "Sample Tracked DOCX"));
   bDemoDocx.addEventListener("click", async () => {
     await plugin?.store?.populateSampleResearchPack?.(proj.id, false);
     st.activeDocxPath = "manuscript/draft_review.docx";
@@ -1953,18 +2416,34 @@ export function renderMediaTab(body: HTMLElement, proj: ResearchProject, st: App
   }
   sel.addEventListener("change", () => { st.activeMediaPath = sel.value || null; renderMediaTab(body, proj, st); });
   const zoomSeg = el("div", { class: "seg-group" });
-  const bFit = el("button", { type: "button", class: `seg-btn${!mediaActualSize ? " active" : ""}` }, "适应");
+  const bFit = el("button", { type: "button", class: `seg-btn${!mediaActualSize ? " active" : ""}` }, L("适应", "Fit"));
   const b100 = el("button", { type: "button", class: `seg-btn${mediaActualSize ? " active" : ""}` }, "100%");
   bFit.addEventListener("click", () => { mediaActualSize = false; renderMediaTab(body, proj, st); });
   b100.addEventListener("click", () => { mediaActualSize = true; renderMediaTab(body, proj, st); });
   zoomSeg.append(bFit, b100);
-  bar.append(sel, el("span", { class: "lead" }), zoomSeg, el("span", { style: "font-size:11.5px;color:var(--color-meta);" }, "点击图片添加区域便签"));
+
+  const bAiFullFig = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读整图", "✨ Ask AI about Figure"));
+  bAiFullFig.addEventListener("click", () => {
+    if (!st.activeMediaPath) return;
+    const relatedRun = (proj.runs || []).find((r) => (r.plots || []).includes(st.activeMediaPath!));
+    const detail = [
+      `Figure file: ${st.activeMediaPath}`,
+      relatedRun ? `Produced by [${relatedRun.kind.toUpperCase()}] run:\n${relatedRun.codeOrCmd.slice(0, 600)}\nStdout:\n${relatedRun.stdout.slice(0, 800)}` : "Source: project figures directory",
+      `Existing region annotations: ${proj.mediaAnnotations.filter((a) => a.filePath === st.activeMediaPath).map((a) => `${a.label} (${a.x}%,${a.y}% ${a.w}%x${a.h}%): ${a.comment}`).join("; ") || "none"}`,
+    ].join("\n\n");
+    st.pinAnalysisContext(
+      { kind: "figure", title: st.activeMediaPath.split("/").pop() || st.activeMediaPath, filePath: st.activeMediaPath, detail },
+      { openAgent: true, prefillPrompt: L(`请逐部分解读结果图 ${st.activeMediaPath}（说明坐标轴、分组对比、显著性特征以及可直接写入论文 Results 段的表述）：`, `Interpret figure ${st.activeMediaPath} (axes, group contrasts, key patterns, and Results-section wording):`) },
+    );
+  });
+
+  bar.append(sel, el("span", { class: "lead" }), zoomSeg, bAiFullFig, el("span", { style: "font-size:11.5px;color:var(--color-meta);" }, L("拖拽框选局部放大或点击添加便签", "Drag to crop/zoom a region or click to annotate")));
   body.appendChild(bar);
 
   if (!st.activeMediaPath) {
     const emp = el("div", { class: "empty-state" });
-    emp.appendChild(el("span", {}, "将 PNG/SVG/JPG 结果图放入项目目录后即可在此预览与框选批注。"));
-    const bLd = el("button", { type: "button", class: "small-button primary" }, "加载示例图表（含批注）");
+    emp.appendChild(el("span", {}, L("将 PNG/SVG/JPG 结果图放入项目目录，或在笔记本/脚本中运行绘图代码后即可在此放大框选并送 AI 解读。", "Add PNG/SVG/JPG figures or run R/Python plots to inspect regions and ask AI.")));
+    const bLd = el("button", { type: "button", class: "small-button primary" }, L("加载示例图表（含批注）", "Load Sample Figures"));
     bLd.addEventListener("click", async () => {
       await plugin?.store?.populateSampleResearchPack?.(proj.id, false);
       st.activeMediaPath = "figures/fig1_diagnostic_pathway.svg";
@@ -1977,78 +2456,191 @@ export function renderMediaTab(body: HTMLElement, proj: ResearchProject, st: App
 
   const wrap = el("div", { class: "media-scroll" });
   const left = el("div", { class: "media-canvas-wrap" });
-  const stage = el("div", { class: `media-stage${mediaActualSize ? " actual" : ""}` });
-  const img = el("img", { alt: st.activeMediaPath }) as HTMLImageElement;
+  const stage = el("div", { class: `media-stage${mediaActualSize ? " actual" : ""}`, style: "user-select:none;cursor:crosshair;" });
+  const img = el("img", { alt: st.activeMediaPath, draggable: "false" }) as HTMLImageElement;
   stage.appendChild(img);
+
+  let loadedImgUrl = "";
+  const cropSlot = el("div", { class: "col", style: "gap:6px;" });
+
+  const renderCropCard = () => {
+    cropSlot.textContent = "";
+    const reg = focusedMediaRegion && focusedMediaRegion.filePath === st.activeMediaPath ? focusedMediaRegion : null;
+    if (!reg) return;
+    const card = el("div", { class: "inspector-card" });
+    card.appendChild(el("strong", { style: "font-size:12.5px;color:var(--color-accent-strong);" },
+      L(`⌖ 局部放大预览：${reg.label}（${reg.x}%, ${reg.y}% · ${reg.w}%×${reg.h}%）`, `⌖ Cropped Focus: ${reg.label} (${reg.x}%, ${reg.y}% · ${reg.w}%×${reg.h}%)`),
+    ));
+    if (loadedImgUrl) {
+      const scaleX = Math.max(100, Math.round(10000 / Math.max(8, reg.w)));
+      const posX = reg.w >= 100 ? 0 : Math.round((reg.x / (100 - reg.w)) * 100);
+      const posY = reg.h >= 100 ? 0 : Math.round((reg.y / (100 - reg.h)) * 100);
+      const cropBox = el("div", {
+        class: "media-crop-preview",
+        style: `background-image:url("${loadedImgUrl}");background-size:${scaleX}% auto;background-position:${posX}% ${posY}%;`,
+      });
+      card.appendChild(cropBox);
+    }
+    const cActs = el("div", { class: "row", style: "gap:5px;" });
+    const bAiReg = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读此局部区域", "✨ Ask AI about Region"));
+    bAiReg.addEventListener("click", () => {
+      const relatedRun = (proj.runs || []).find((r) => (r.plots || []).includes(st.activeMediaPath!));
+      const detail = [
+        `Figure: ${reg.filePath}`,
+        `Selected Region: "${reg.label}" at left=${reg.x}%, top=${reg.y}%, width=${reg.w}%, height=${reg.h}%`,
+        relatedRun ? `Source script stdout:\n${relatedRun.stdout.slice(0, 800)}` : "",
+      ].filter(Boolean).join("\n");
+      st.pinAnalysisContext(
+        { kind: "region", title: `${reg.label} (${reg.filePath.split("/").pop()})`, filePath: reg.filePath, detail },
+        { openAgent: true, prefillPrompt: L(`请重点分析图 ${reg.filePath} 中我框选的局部区域「${reg.label}」（位于左 ${reg.x}%、上 ${reg.y}%，宽 ${reg.w}%×高 ${reg.h}%）对应的内容与统计意义：`, `Analyze the cropped region "${reg.label}" (${reg.x}%, ${reg.y}%, ${reg.w}%x${reg.h}%) in ${reg.filePath}:`) },
+      );
+    });
+    const bSavePin = el("button", { type: "button", class: "small-button" }, L("保存为区域便签", "Save Note"));
+    bSavePin.addEventListener("click", async () => {
+      const res = await modalForm({
+        title: L("保存框选区域便签", "Save Region Note"),
+        fields: [
+          { key: "label", label: L("区域标签", "Region Label"), defaultValue: reg.label, required: true },
+          { key: "comment", label: L("批注说明", "Comment"), type: "textarea", placeholder: L("记录你关注的指标或审阅问题…", "Note what you want to verify…") },
+        ],
+        submitLabel: L("保存", "Save"),
+      });
+      if (!res) return;
+      await plugin?.store?.addMediaAnnotation?.(proj.id, { filePath: reg.filePath, x: reg.x, y: reg.y, w: reg.w, h: reg.h, label: res.label.trim(), comment: res.comment.trim() });
+      await st.reload();
+    });
+    const bClrReg = el("button", { type: "button", class: "small-button" }, L("清除框选", "Clear"));
+    bClrReg.addEventListener("click", () => { focusedMediaRegion = null; renderCropCard(); });
+    cActs.append(bAiReg, bSavePin, bClrReg);
+    card.appendChild(cActs);
+    cropSlot.appendChild(card);
+  };
 
   void plugin?.store?.readProjectBinaryFile?.(proj.id, st.activeMediaPath).then(({ bytes }: { bytes: Uint8Array }) => {
     const ext = st.activeMediaPath!.split(".").pop()?.toLowerCase();
     const mime = ext === "svg" ? "image/svg+xml" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/png";
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
-    img.src = URL.createObjectURL(new Blob([copy], { type: mime }));
+    loadedImgUrl = URL.createObjectURL(new Blob([copy], { type: mime }));
+    img.src = loadedImgUrl;
+    renderCropCard();
   });
 
   const anns = proj.mediaAnnotations.filter((a) => a.filePath === st.activeMediaPath);
   for (const a of anns) {
-    stage.appendChild(el("div", {
+    const boxEl = el("div", {
       class: "media-box",
       "data-status": a.status,
       title: `${a.label}：${a.comment}`,
-      style: `left:${a.x}%;top:${a.y}%;width:${a.w}%;height:${a.h}%;`,
-    }));
+      style: `left:${a.x}%;top:${a.y}%;width:${a.w}%;height:${a.h}%;cursor:pointer;`,
+    });
+    boxEl.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      focusedMediaRegion = { filePath: st.activeMediaPath!, x: a.x, y: a.y, w: a.w, h: a.h, label: a.label };
+      renderCropCard();
+    });
+    stage.appendChild(boxEl);
   }
 
-  stage.addEventListener("click", async (ev: MouseEvent) => {
+  // Drag-to-box region selection (and quick click fallback)
+  let dragStart: { x: number; y: number } | null = null;
+  let dragRectEl: HTMLElement | null = null;
+  stage.addEventListener("pointerdown", (ev: PointerEvent) => {
+    if (ev.button !== 0) return;
     const rect = img.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const x = Math.max(0, Math.min(82, Math.round(((ev.clientX - rect.left) / rect.width) * 100)));
-    const y = Math.max(0, Math.min(82, Math.round(((ev.clientY - rect.top) / rect.height) * 100)));
-    const res = await modalForm({
-      title: "添加图片区域批注",
-      fields: [
-        { key: "label", label: "区域标签", placeholder: "例如：图 1B 异常离群点", required: true },
-        { key: "comment", label: "批注说明", type: "textarea", placeholder: "写明审阅意见或核查要求…" },
-      ],
-      submitLabel: "添加便签",
-    });
-    if (!res) return;
-    await plugin?.store?.addMediaAnnotation?.(proj.id, { filePath: st.activeMediaPath!, x, y, w: 16, h: 14, label: res.label.trim(), comment: res.comment.trim() });
-    await st.reload();
+    const x = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
+    dragStart = { x, y };
+    dragRectEl = el("div", { class: "media-drag-rect", style: `left:${x}%;top:${y}%;width:0%;height:0%;` });
+    stage.appendChild(dragRectEl);
+    stage.setPointerCapture?.(ev.pointerId);
+  });
+  stage.addEventListener("pointermove", (ev: PointerEvent) => {
+    if (!dragStart || !dragRectEl) return;
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const curX = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+    const curY = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
+    const leftPct = Math.min(dragStart.x, curX);
+    const topPct = Math.min(dragStart.y, curY);
+    dragRectEl.style.left = `${leftPct}%`;
+    dragRectEl.style.top = `${topPct}%`;
+    dragRectEl.style.width = `${Math.abs(curX - dragStart.x)}%`;
+    dragRectEl.style.height = `${Math.abs(curY - dragStart.y)}%`;
+  });
+  stage.addEventListener("pointerup", (ev: PointerEvent) => {
+    if (!dragStart) return;
+    const rect = img.getBoundingClientRect();
+    const curX = rect.width ? Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100)) : dragStart.x;
+    const curY = rect.height ? Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100)) : dragStart.y;
+    const dx = Math.abs(curX - dragStart.x);
+    const dy = Math.abs(curY - dragStart.y);
+    const x = Math.round(dx < 3 && dy < 3 ? Math.max(0, Math.min(82, dragStart.x - 8)) : Math.min(dragStart.x, curX));
+    const y = Math.round(dx < 3 && dy < 3 ? Math.max(0, Math.min(82, dragStart.y - 7)) : Math.min(dragStart.y, curY));
+    const w = Math.max(8, Math.round(dx < 3 && dy < 3 ? 20 : dx));
+    const h = Math.max(8, Math.round(dx < 3 && dy < 3 ? 18 : dy));
+    dragStart = null;
+    dragRectEl?.remove();
+    dragRectEl = null;
+    focusedMediaRegion = {
+      filePath: st.activeMediaPath!,
+      x,
+      y,
+      w: Math.min(100 - x, w),
+      h: Math.min(100 - y, h),
+      label: L("已框选局部区域", "Selected Region"),
+    };
+    renderCropCard();
+    st.toast(L("已框选局部区域，可在右侧放大查看或一键送 AI 解读。", "Region selected — zoom or send to AI on the right."));
   });
   left.appendChild(stage);
 
-  const right = el("div", { class: "surface-card col", style: "align-self:start;" });
-  right.appendChild(el("strong", { style: "font-size:13px;" }, `区域批注线程（${anns.length}）`));
+  const right = el("div", { class: "surface-card col", style: "align-self:start;gap:10px;" });
+  right.appendChild(cropSlot);
+  right.appendChild(el("strong", { style: "font-size:13px;" }, L(`区域批注线程（${anns.length}）`, `Region Annotations (${anns.length})`)));
   if (!anns.length) {
-    right.appendChild(el("span", { style: "font-size:12px;color:var(--color-meta);" }, "暂无区域批注，点击左侧图片任意位置创建。"));
+    right.appendChild(el("span", { style: "font-size:12px;color:var(--color-meta);" }, L("在左侧图片上拖拽框选或单击任意区域，即可局部放大查看并一键让 AI 解读。", "Drag a box or click anywhere on the image to zoom in and ask AI.")));
   } else {
     for (const a of anns) {
       const box = el("div", { class: "clip-card" });
       const top = el("div", { class: "row", style: "justify-content:space-between;" });
-      top.append(el("strong", {}, a.label), el("span", { class: `pill ${a.status === "accepted" ? "pill-ok" : "pill-warn"}` }, MEDIA_STATUS_ZH[a.status] || a.status));
+      top.append(el("strong", {}, a.label), el("span", { class: `pill ${a.status === "accepted" ? "pill-ok" : "pill-warn"}` }, mediaStatusLabel(a.status)));
       box.appendChild(top);
       if (a.comment) box.appendChild(el("div", {}, a.comment));
       for (const r of a.replies) {
         box.appendChild(el("div", { style: "font-size:11.5px;padding-left:8px;border-left:2px solid var(--color-hairline-strong);" }, `${r.author}：${r.text}`));
       }
       const br = el("div", { class: "row" });
-      const bRep = el("button", { type: "button", class: "small-button" }, "回复");
+      const bZoomA = el("button", { type: "button", class: "small-button" }, L("放大", "Zoom"));
+      bZoomA.addEventListener("click", () => {
+        focusedMediaRegion = { filePath: st.activeMediaPath!, x: a.x, y: a.y, w: a.w, h: a.h, label: a.label };
+        renderCropCard();
+      });
+      const bAiA = el("button", { type: "button", class: "small-button verified-btn" }, L("✨ AI 解读", "✨ Ask AI"));
+      bAiA.addEventListener("click", () => {
+        st.pinAnalysisContext(
+          { kind: "region", title: `${a.label} (${a.filePath.split("/").pop()})`, filePath: a.filePath, detail: `Region "${a.label}" (${a.x}%, ${a.y}%, ${a.w}%x${a.h}%) in ${a.filePath}\nComment: ${a.comment}\nReplies: ${a.replies.map((r) => `${r.author}: ${r.text}`).join(" | ")}` },
+          { openAgent: true, prefillPrompt: L(`请解读图片 ${a.filePath} 的「${a.label}」区域：${a.comment || "说明此区域内容与统计含义"}`, `Explain region "${a.label}" in ${a.filePath}: ${a.comment || ""}`) },
+        );
+      });
+      const bRep = el("button", { type: "button", class: "small-button" }, L("回复", "Reply"));
       bRep.addEventListener("click", async () => {
-        const txt = await modalPrompt("回复批注", "回复内容", "", "输入回复…");
+        const txt = await modalPrompt(L("回复批注", "Reply"), L("回复内容", "Reply"), "", L("输入回复…", "Enter reply…"));
         if (!txt) return;
-        await plugin?.store?.replyMediaAnnotation?.(proj.id, a.id, "审阅者", txt);
+        await plugin?.store?.replyMediaAnnotation?.(proj.id, a.id, L("审阅者", "Reviewer"), txt);
         await st.reload();
       });
-      const bAcc = el("button", { type: "button", class: "small-button verified-btn" }, "接纳");
+      const bAcc = el("button", { type: "button", class: "small-button verified-btn" }, L("接纳", "Accept"));
       bAcc.addEventListener("click", async () => { await plugin?.store?.decideMediaAnnotation?.(proj.id, a.id, "accepted"); await st.reload(); });
-      const bRes = el("button", { type: "button", class: "small-button" }, "已解决");
+      const bRes = el("button", { type: "button", class: "small-button" }, L("已解决", "Resolve"));
       bRes.addEventListener("click", async () => { await plugin?.store?.decideMediaAnnotation?.(proj.id, a.id, "resolved"); await st.reload(); });
-      br.append(bRep, bAcc, bRes);
+      br.append(bZoomA, bAiA, bRep, bAcc, bRes);
       box.appendChild(br);
       right.appendChild(box);
     }
   }
+  renderCropCard();
   wrap.append(left, right);
   body.appendChild(wrap);
 }
@@ -2059,13 +2651,13 @@ export function renderMatrixTab(body: HTMLElement, proj: ResearchProject, st: Ap
   body.textContent = "";
 
   const bar = el("div", { class: "pane-toolbar" });
-  bar.appendChild(el("strong", { class: "lead" }, `文献对比提取矩阵（${st.papers.length}）`));
+  bar.appendChild(el("strong", { class: "lead" }, L(`文献对比提取矩阵（${st.papers.length}）`, `Literature Comparison Matrix (${st.papers.length})`)));
 
   const bAutoFill = el("button", {
     type: "button",
     class: "small-button verified-btn",
-    title: "零网络离线解析每篇关联文献的 PDF 全文、摘要与批注，自动填充所有空白单元格（不覆盖已填内容）",
-  }, "⚡ 自动提取空白项");
+    title: L("零网络离线解析每篇关联文献的 PDF 全文、摘要与批注，自动填充所有空白单元格（不覆盖已填内容）", "Offline extract empty matrix cells from PDF full text, abstract, and annotations"),
+  }, L("⚡ 自动提取空白项", "⚡ Auto-Extract"));
   bAutoFill.addEventListener("click", async () => {
     if (!st.papers.length) { st.toast("请先将 Zotero 文献加入当前项目。"); return; }
     bAutoFill.disabled = true;

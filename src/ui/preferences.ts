@@ -1,13 +1,14 @@
 import { describeBridge, registerBridgeEndpoints, unregisterBridgeEndpoints } from "../bridge";
-import { getSettings, PREF_KEYS, setPref } from "../constants";
+import { getEffectiveUiLang, getSettings, PREF_KEYS, setPref } from "../constants";
 import { copyToClipboard, pickFile } from "../exporters";
 import { getString } from "../locale";
 import { registerMcpEndpoint, unregisterMcpEndpoint } from "../mcp";
 import { registerReaderIntegrations, unregisterReaderIntegrations } from "../reader";
 import { testAiConnection } from "../runtime/aiClient";
-import { getStoreFilePath } from "../runtime/store";
+import { getStoreFilePath, notifyExternalZoteroChange } from "../runtime/store";
 import { autoConfigureRuntimes, checkRequirements, DetectedBinary, RuntimeDiscoveryReport } from "../runtime/workers";
 import { showToast } from "../toast";
+import { syncAllProjectsToZoteroTree } from "../zoteroCollectionSync";
 import { registerProjectColumn, unregisterProjectColumn } from "./customColumn";
 import { registerItemPaneSection, unregisterItemPaneSection } from "./itemPane";
 import { refreshToolbarButtons } from "./toolbar";
@@ -127,12 +128,49 @@ function renderDiscoverySummary(doc: Document, report: RuntimeDiscoveryReport, f
 
 export function initPreferencesPane(win: Window): void {
   const doc = win.document;
+  const isEn = () => getEffectiveUiLang() === "en";
   const storeBox = doc.getElementById("rho-pref-store-path");
   if (storeBox) {
-    storeBox.textContent = `本地工作区存储路径：${getStoreFilePath()}`;
+    storeBox.textContent = isEn()
+      ? `Local workspace store: ${getStoreFilePath()}`
+      : `本地工作区存储路径：${getStoreFilePath()}`;
   }
 
   bindAction(doc, "rho-pref-open-btn", () => openWorkbench());
+
+  bindAction(doc, "rho-pref-lang", (ev: any) => {
+    const val = String(ev?.target?.value || (doc.getElementById("rho-pref-lang") as any)?.value || "zh");
+    setPref(PREF_KEYS.uiLang, val);
+    refreshToolbarButtons();
+    registerProjectColumn();
+    notifyExternalZoteroChange();
+    showToast(
+      val === "en"
+        ? "Switched interface language to English."
+        : val === "zh"
+          ? "已切换界面语言为简体中文。"
+          : "已设为跟随 Zotero 界面语言。",
+      "success",
+      2800,
+    );
+  });
+
+  bindAction(doc, "rho-pref-sync-tree-btn", async () => {
+    const inp = doc.getElementById("rho-pref-root-collection") as HTMLInputElement | null;
+    if (inp?.value?.trim()) setPref(PREF_KEYS.rootCollectionName, inp.value.trim());
+    const res = await syncAllProjectsToZoteroTree(true);
+    if (res.skipped) {
+      showToast(isEn() ? "Unable to sync Zotero collection tree." : "暂时无法同步 Zotero 分类树。", "info", 3200);
+    } else {
+      showToast(
+        isEn()
+          ? `Synced "${res.rootName}": ${res.projectCount} project(s), ${res.branchCount} branch(es) (${res.createdCount} created).`
+          : `已同步「${res.rootName}」目录树：${res.projectCount} 个项目、${res.branchCount} 条分支（新建 ${res.createdCount} 个分类）。`,
+        "success",
+        4200,
+      );
+    }
+  });
 
   bindAction(doc, "rho-pref-show-pane", (ev: any) => {
     const on = Boolean(ev.target?.checked);

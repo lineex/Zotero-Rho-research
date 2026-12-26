@@ -57,6 +57,8 @@ export interface StudyBranch {
   id: string;
   parentId: string | null;
   sourceMessageId?: string | null;
+  zoteroCollectionKey?: string | null;
+  itemKeys?: string[];
   title: string;
   goal: string;
   status: BranchStatus;
@@ -236,6 +238,7 @@ export function buildResearchContextPrompt(input: {
   papers?: Array<{ citationKey: string; title: string; year?: string; abstract?: string; DOI?: string }>;
   clips?: Array<{ citationKey: string; pageLabel?: string; text: string; comment?: string }>;
   selectedDataRows?: Array<Record<string, string>>;
+  analysisContext?: Array<{ kind: string; title: string; filePath?: string; detail: string }>;
 }): string {
   const parts: string[] = [
     "You are a rigorous academic research assistant built natively into Zotero (Zotero-Rho-research).",
@@ -304,8 +307,21 @@ export function buildResearchContextPrompt(input: {
     );
   }
 
+  if (input.analysisContext?.length) {
+    parts.push(
+      "\nPinned Code / Table / Figure Inspection Focus (user explicitly selected these exact parts to analyze):\n" +
+        input.analysisContext
+          .slice(0, 12)
+          .map(
+            (item, idx) =>
+              `### [${idx + 1}] (${item.kind.toUpperCase()}) ${item.title}${item.filePath ? ` — File: ${item.filePath}` : ""}\n${item.detail.slice(0, 2400)}`,
+          )
+          .join("\n\n"),
+    );
+  }
+
   parts.push(
-    "\nGround every empirical claim in the provided papers, clips, handoffs, or data rows. Cite Zotero items as [@citationKey]. If evidence is missing, state it explicitly.",
+    "\nGround every empirical claim in the provided papers, clips, handoffs, code outputs, figure regions, or data rows. Cite Zotero items as [@citationKey]. If evidence is missing, state it explicitly.",
   );
   return parts.join("\n");
 }

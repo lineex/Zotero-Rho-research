@@ -5,17 +5,21 @@
 <h1 align="center">Zotero-Rho-research</h1>
 
 <p align="center">
-  <strong>零依赖、纯中文、纯原生 Zotero 7–11 旗舰科研工作台插件</strong><br />
-  100% 原生复刻 Rho 科研工作流与视觉设计 · 直连 Antigravity (<code>agy</code>) 与 OpenAI Codex 智能体 · 自动发现本机多软件 <code>SKILL.md</code> 技能库
+  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <strong>零依赖、纯原生、中英双语 Zotero 7–11 一体化科研工作台插件</strong><br />
+  <code>Rho-research</code> 多级分类树自动管理 · 代码运行与结果解剖 · 图表局部放大联动 AI · 直连 Antigravity (<code>agy</code>) 与 Codex 智能体
 </p>
 
 <p align="center">
   <a href="https://github.com/lineex/Zotero-Rho-research/releases/latest">
-    <img src="https://img.shields.io/badge/版本-v3.1.0-5046c8?style=flat-square" alt="版本 v3.1.0" />
+    <img src="https://img.shields.io/badge/版本-v3.3.0-5046c8?style=flat-square" alt="版本 v3.3.0" />
   </a>
   <img src="https://img.shields.io/badge/Zotero-7%20--%2011-168361?style=flat-square" alt="支持 Zotero 7-11" />
-  <img src="https://img.shields.io/badge/架构-零外部依赖%20纯原生-2558b8?style=flat-square" alt="零外部依赖" />
-  <img src="https://img.shields.io/badge/界面-100%25%20简体中文-a96210?style=flat-square" alt="100% 简体中文" />
+  <img src="https://img.shields.io/badge/架构-单文件%20XPI%20零外部依赖-2558b8?style=flat-square" alt="零外部依赖" />
+  <img src="https://img.shields.io/badge/界面-简体中文%20%2F%20English-a96210?style=flat-square" alt="中英双语切换" />
   <img src="https://img.shields.io/badge/协议-AGPL--3.0--or--later-676a79?style=flat-square" alt="AGPL-3.0" />
 </p>
 
@@ -23,81 +27,109 @@
 
 ## 简介
 
-**Zotero-Rho-research** 是一款完全运行在 Zotero 7–11 进程内部的 **单文件 `.xpi` 零依赖原生科研工作台插件**——无需启动外部 Rho 后端、无需单独运行 Node.js 服务、无需配置端口即可离线使用全部核心功能。
+**Zotero-Rho-research** 是一款完全运行在 Zotero 7–11 进程内的**单文件 `.xpi` 零依赖原生科研工作台插件**——无需额外启动后端服务、无需配置端口，安装即用，所有核心科研能力均可 100% 离线工作。
 
-插件集成了 **多项目研究工作台、Zotero 分类直查与 PDF 全文检索、对比矩阵离线自动提取、32 层递归研究分支与 SHA-256 交接、原生 Word (`.docx`) 修订审阅、CSV 表格 Diff 与统计检验、交互式箱线图/回归图表、多单元 JS/R/Python 笔记本、富格式学术终稿写作**，并原生打通本机 **Antigravity (`agy`)、OpenAI Codex、Claude Code、Gemini CLI** 与全盘 **多软件 `SKILL.md` 技能自动搜索与挂载**。
+它将**文献管理、多级研究目录、代码执行与统计分析、图表局部解剖、Word 修订审阅、学术写作与多引擎 AI 智能体**整合在同一工作空间内，帮助研究者在 Zotero 中完成从选题、读文献、跑代码、看图表、写文稿到导出可复现证据包的完整闭环。
 
 ---
 
 ## 界面预览
 
-### 1. 三栏 Zotero 文库直查 · PDF 全文实时解析与关键词检索
-支持直接浏览 Zotero 全部分类与子分类树，调用 `Zotero.Fulltext` 与 `Zotero.PDFWorker` 实时解析未建索引的 PDF 全文、检索高亮上下文片段，并一键插入 `[@citeKey]`、CSL 文内引文或参考文献表至任意编辑器光标处。
+### 1. `Rho-research` 层级分类树 & 三栏 Zotero 文库直查
+自动在 Zotero 中建立并维护 **`Rho-research` → 研究项目 → 主支 → 递归子分支** 层级分类树；工作台内可直接浏览全部分类、实时解析 PDF 全文并高亮检索关键词，一键插入 `[@citeKey]`、CSL 引文或参考文献表。
 
-![Zotero 文库与 PDF 全文检索](docs/screenshots/zotero-library-fulltext.png)
+![Rho-research 层级分类树与 Zotero 文库](docs/screenshots/rho-collection-tree.png)
 
-### 2. 文献对比提取矩阵 · 零网络全文自动抽取
-内置中英文循证启发式抽取引擎，离线即可从关联文献的 PDF 全文、摘要与高亮批注中自动识别 **研究设计（RCT / 队列 / Meta 分析）、样本量、干预/暴露、主要结局效应量（OR/HR/RR/95% CI）与局限性**，亦支持接入 AI 模型深度抽取及为项目文献批量打 Zotero 原生标签。
+### 2. 代码脚本一键执行 → 捕获图表/结果表 → 一键送 AI 解读
+打开 `.R` / `.py` / `.js` 文件直接点击 **`▶ 运行脚本`**（或 `Ctrl+Enter`），自动捕获新生成的图表、CSV/HTML 结果表与 DataFrame 维度列名，点击 **`✨ AI 解读本次结果`** 即可挂载至右侧智能体上下文篮子并预填提示词。
 
-![文献对比提取矩阵自动抽取](docs/screenshots/literature-matrix-auto.png)
+![脚本直接运行并联动 AI 解读](docs/screenshots/script-run-to-ai.png)
 
-### 3. 左右分栏学术写作 · 章节大纲 · 分组箱线图（5 套主题 × 浅/深色）
-内置墨靛、鼠尾草绿、暖纸、石墨灰、黑曜石 5 套高对比度科研主题（均支持系统/浅色/深色），提供学术 Markdown 排版工具栏、双向定位章节大纲、引用完整性核查、幂等双向同步 Zotero 独立笔记，以及分组箱线图、线性回归拟合趋势线（含 $R^2$）与一键保存至 `figures/`。
+### 3. 数据表格列解剖 + 单行逐列偏离对应 + 离线对比矩阵
+点击表格任意列标签可高亮并解剖均值 ± SD、中位数（IQR）与极值样本；点击任意数据行可逐列展示相对全队列的偏离度（`±SD` / 占比），一键送交 AI 分析；支持 CSV 单元格级 Diff 及文献对比矩阵离线自动提取。
 
-![黑曜石深色分栏写作与分组箱线图](docs/screenshots/dark-split-studio-boxplot.png)
+![表格列解剖与单行逐列偏离分析](docs/screenshots/table-col-row-inspector.png)
 
----
+### 4. 结果图拖拽框选局部放大 + 区域批注 + AI 精读
+针对 R / Python / 交互图表生成的 PNG / SVG / JPG 结果图，直接鼠标拖拽框选关注的局部区域（如异常点簇、生存曲线尾段、p 值标注），右侧实时呈现裁切放大视图，并可一键让 AI 精准解读该局部区域。
 
-## 核心功能全景
+![图片拖拽框选局部放大与 AI 解读](docs/screenshots/figure-crop-magnifier.png)
 
-### 一、Zotero 7–11 深度原生协同
-- **主文献表「Rho 研究项目」状态列**：在 Zotero 主界面直接显示每篇文献所属项目及对比矩阵提取进度（`● 项目名 ✓`），可在首选项一键开关。
-- **可停靠「Rho 随行研究侧栏」（`Alt+Shift+S`）**：在 Zotero 主界面右侧常驻轻量随行栏（亦支持 `Shift + 左键` 点击工具栏 `Rho` 图标），阅读文献或 PDF 时一键加入项目、收录批注、提取全文与随手速记。
-- **PDF 阅读器深度集成**：划词浮动 `ρ` 一键剪藏按钮、批注右键菜单，以及阅读器批注侧栏顶部「`ρ 收录全部批注` + `工作台`」快捷栏。
-- **顶栏实时焦点联动胶囊 & `Zotero.Notifier` 自动同步**：工作台顶部实时感知当前打开的 PDF 标签页或选中的文献条目，Zotero 中的高亮、分类与标签修改自动软刷新同步到工作台。
+### 5. 分栏学术写作、分组箱线图与 5 套深浅主题
+内置墨靛、鼠尾草绿、暖纸、石墨灰、黑曜石 5 套科研配色（支持系统/浅色/深色），提供 Markdown 学术排版栏、章节大纲（TOC）、引用完整性核查、原生 `.docx` 修订审阅以及分组箱线图与线性回归拟合。
 
-### 二、Antigravity (`agy`) 与 Codex 智能体直连 + 多软件技能自动搜索
-- **本机智能体原生直连（零中转服务）**：
-  - **Antigravity (`agy`)**：自动探测 `~/.gemini/bin/agy.exe` 等路径，支持 `auto` / `accept-edits` / `plan` 执行模式、多目录 `--add-dir`、超长上下文自动文件交接与实时流式输出。
-  - **OpenAI Codex (`codex`)**：优先自动探测 Windows 原生 Rust `codex.exe`（绕过 `.cmd/.ps1` 编码与 `PATH` 问题），自动启用 `--skip-git-repo-check`、`workspace-write / read-only` 沙箱、无损 UTF-8 `stdin` 传输与 `-o` 净文本回传。
-  - **多引擎自由切换**：同时支持 **SSE 实时流式 AI API（OpenAI / DeepSeek / Gemini / Ollama + 工作区工具调用）**、**Claude Code / Gemini CLI** 与 **零网络离线科研指令**（`/help`、`/skills`、`/stat`、`/diff`、`/cite`、`/extract`、`/audit`、`/code`）。
-- **本机多软件 `SKILL.md` 技能库自动扫描与挂载**：
-  - 自动扫描并分类索引本机 **Antigravity**（`~/.gemini/config/skills`、`~/.gemini/config/plugins/*/skills`、内置技能）、**Codex**（`~/.codex/skills`、`~/.codex/plugins/**/skills`）、**通用 `.agents` 共享技能**（`~/.agents/skills`）与 **Claude Code**（`~/.claude/skills`）。
-  - 在「**技能 → 本机软件技能自动搜索**」、右侧智能体「**软件技能**」浮窗以及输入框 **`/` 或 `$` 自动补全** 中均可按软件筛选、中英文实时搜索、预览正文、**一键挂载到当前对话**，或**一键导入并同步至项目 `.agents/skills/`**。
-
-### 三、全流程科研工作台（完整复刻 Rho 布局与示例研究包）
-- **一键加载 12 文件完整示例研究包**：内置 `sample_cohort_v1.csv` / `v2.csv`、`01_eda_stats.R`、`02_subgroup.py`、`03_builtin_js_demo.js`、SVG 示范图、交互 HTML 报告以及含真实修订痕迹与 Word 批注的 `draft_review.docx`，开箱即练。
-- **32 层递归研究分支与 SHA-256 交接审阅**：支持从任意消息派生子分支、冻结父级上下文 SHA-256 快照、向父级收件箱提交成果与文件、过期自动校验与回收站恢复。
-- **纯 JS 原生 DOCX 修订审阅与版本回滚**：完全脱离外部库解析与写回 `.docx`（纯 JS RFC 1951 ZIP + OOXML 引擎，100% 兼容 Zotero 11 `Cu.Sandbox`），支持逐条或批量接受/拒绝 `<w:ins>` / `<w:del>` 修订、点击任意段落添加 Word 批注、内嵌表格预览及 SHA-256 快照回滚。
-- **数据表格 Diff、四合一统计检验与多单元交互笔记本**：
-  - CSV/TSV 分页浏览、列排序、内联单元格编辑、两表单元格级 Diff、列统计画像、Pearson 相关性、**Welch t 检验 / Mann-Whitney U 检验 / 一元线性回归 / 2×2 卡方检验**。
-  - **多单元持久化笔记本**：内置零依赖 JS 统计引擎（离线立即可跑），同时自动扫描本机 **R (`Rscript`)、Python、Conda、pyenv、uv**（自动跳过 WindowsApps 0 字节假壳），自动捕获 R/Python 绘图至 `figures/`；任意对话或文档中的 `JS / R / Python` 代码块均可一键 **「▶ 送入笔记本运行」**。
-- **终稿写作、图片区域批注、工作 DAG 图谱与可复现证据包 ZIP**：
-  - 3 秒磁盘三路自动合并同步、Zotero 原生 CSL 引用与参考文献生成、一键导出 `.docx`、幂等双向同步 Zotero 独立笔记（`#Rho研究同步`）。
-  - 图片区域框选便签与多人回复线程、可缩放可筛选交互式工作 DAG 图谱，以及带 `MANIFEST.json` SHA-256 清单的一键可复现研究证据包 `.zip` 导出。
+![深色分栏写作与分组箱线图](docs/screenshots/dark-split-studio-boxplot.png)
 
 ---
 
-## 安装方法（Zotero 7–11）
+## 核心功能一览
+
+### 一、`Rho-research` 多级分类树管理与 Zotero 深度原生协同
+- **自动多级目录映射**：
+  ```text
+  📁 Rho-research（总目录，可在首选项自定义名称与自动同步开关）
+    ├── 📁 研究项目 A（每个项目对应一个大分类）
+    │     ├── 📁 主支 M10 ...（主支对应项目下子分类）
+    │     │     ├── 📁 分支 B10-01 ...（递归子分支自动嵌套）
+    │     │     └── 📁 分支 B10-02 ...
+    │     └── 📁 主支 M60 ...
+    └── 📁 研究项目 B
+  ```
+  - 新建/重命名项目或分支时原地更新对应 Zotero 分类（绝不产生重复分类，删除/回收分支时绝不删除用户文献）；
+  - **双向感知**：在 Zotero 中将文献拖入 `Rho-research / <项目> / <分支>` 下任意目录，插件内立即同步可见，支持在概览、侧栏与研究工作树一键跳转定位。
+- **Zotero 主界面深度集成**：主文献表「Rho 研究项目」状态列、右侧可停靠 **随行研究侧栏（`Alt+Shift+S`）**、PDF 阅读器划词 `ρ` 剪藏按钮与批注栏一键收录、顶栏实时焦点联动胶囊，以及 `Zotero.Notifier` 自动刷新。
+
+### 二、代码执行、结果展示与图表/表格局部解剖
+- **4 种代码执行入口**：
+  1. **脚本文件直接运行**：打开项目中的 `.R`、`.py`、`.js` 脚本点击 **`▶ 运行脚本`**（`Ctrl+Enter`），下方内联结果区实时展示输出、变量、图表与新生成文件（切换标签不丢失）；
+  2. **多单元交互笔记本（`Ctrl+J`）**：支持内置零依赖 JS 统计引擎与本机自动探测的 **R (`Rscript`) / Python / Conda / pyenv / uv** 混排运行；
+  3. **可执行代码块**：对话或文档中任意 `JS / R / Python` 代码块均可一键 **`▶ 送入笔记本运行`**；
+  4. **项目 UTF-8 命令行终端**：锁定项目目录执行任意本地命令。
+- **全类型结果自动捕获**：自动捕获 R `grDevices::png` 绘图与 Python `matplotlib`/`seaborn` 图像（无需手动 `plt.show()`）、新生成的 `.csv` / `.tsv` / `.html` / `.docx` 结果文件，以及 R `data.frame` / Python `DataFrame` 的行列维度与列名。
+- **点哪看哪 · 精确对应**：
+  - **表格**：列解剖（均值 ± SD、IQR、极值样本 ID、分类占比）+ 单行逐列相对全队列偏离度卡片 + 两表单元格级 Diff + Welch t / Mann-Whitney U / 线性回归 / 2×2 卡方四合一统计检验；
+  - **交互图表**：点击散点或箱线图箱体，实时展示对应样本完整字段、回归预测残差 Δ 或组内四分位数；
+  - **静态结果图**：拖拽框选任意区域即刻生成**局部裁切放大预览**与审阅批注线程。
+
+### 三、多引擎 AI 智能体与多软件 `SKILL.md` 技能自动搜索
+- **统一 AI 分析焦点上下文篮子**：在脚本结果、笔记本、表格列/行/Diff、交互图表点位或图片框选局部点击 **`✨ AI 解读`**，自动将该精确切片与本地文件路径固定到右侧智能体输入框上方（支持多焦点组合叠加），并预填针对性提问。
+- **5 种分析模式自由切换**：
+  - **Antigravity (`agy`)**：自动寻路 `~/.gemini/bin/agy.exe`，支持 `auto` / `accept-edits` / `plan` 模式、多目录 `--add-dir` 与实时流式输出，可直接读取项目脚本、CSV 与图像文件；
+  - **OpenAI Codex (`codex`)**：自动优先探测原生 `codex.exe`，内置 `--skip-git-repo-check`、`workspace-write / read-only` 沙箱、无损 UTF-8 `stdin` 与 `-o` 净回复捕获；
+  - **AI API + 工作区工具**：支持 OpenAI / DeepSeek / Gemini / Ollama 等兼容接口流式对话与自动工具调用；
+  - **其他本机 CLI**：兼容 Claude Code / Gemini CLI；
+  - **零网络离线科研指令**：内置 `/help`、`/analyze`（离线汇总已挂载分析焦点）、`/stat`、`/diff`、`/extract`、`/audit`、`/cite`、`/skills`、`/code`。
+- **本机多软件 `SKILL.md` 自动发现**：自动扫描本机 Antigravity、Codex、通用 `.agents` 与 Claude Code 技能库，支持在「技能」页、智能体浮窗及输入框 `/` / `$` 补全中跨软件检索、预览、一键挂载或导入至项目 `.agents/skills/`。
+
+### 四、递归分支、DOCX 修订审阅、学术写作与证据包
+- **32 层递归研究分支**：支持从任意消息派生子分支、冻结父级 SHA-256 上下文快照、向父级收件箱交回成果与文件并自动校验过期状态。
+- **纯 JS 原生 DOCX 审阅**：零外部依赖解析与回写 `.docx`，支持逐条或批量接受/拒绝修订痕迹、段落添加 Word 批注、内嵌表格预览及 SHA-256 历史快照回滚。
+- **学术终稿与文献矩阵**：Zotero 原生 CSL 引用与参考文献生成、3 秒磁盘三路合并同步、引用完整性核查、幂等双向同步 Zotero 独立笔记（`#Rho研究同步`）、一键导出 `.docx` 与带 `MANIFEST.json` 哈希清单的可复现证据包 `.zip`。
+- **中英文实时切换与极简分类设置**：左下角「设置与工具」精简为 3 大分类，支持一键无刷新切换 **`简体中文 / English`** 及 5 套主题配色。
+
+---
+
+## 安装指南（Zotero 7–11）
 
 1. 前往 [Releases 页面](https://github.com/lineex/Zotero-Rho-research/releases/latest) 下载最新的 **`zotero-rho-research.xpi`**。
-2. 打开 Zotero 桌面端，进入 **「工具 → 插件（Plugins）」**。
-3. 点击右上角齿轮图标 → **「Install Plugin From File…」**，选择刚下载的 `zotero-rho-research.xpi`。
-4. 安装完成后，点击顶部工具栏 **`Rho`** 图标或使用快捷键即可开始使用。
+2. 打开 Zotero，进入 **「工具 → 插件（Plugins）」**。
+3. 点击右上角齿轮图标 → **「Install Plugin From File…」**，选择下载的 `zotero-rho-research.xpi`。
+4. 点击顶部工具栏 **`Rho`** 按钮或按 `Alt + Shift + R` 打开工作台（内置 12 文件完整示例研究包，安装后可立即体验全流程）。
 
 ### 常用快捷键
 
-| 快捷键 | 作用 |
+| 快捷键 | 功能 |
 | :--- | :--- |
-| `Alt + Shift + R` | 在 Zotero 标签页或独立窗口打开 **Zotero-Rho-research 工作台** |
-| `Alt + Shift + S` | 在 Zotero 主界面右侧展开 / 收起 **Rho 随行研究侧栏** |
-| `Alt + Shift + J` | 复制当前选中 Zotero 条目为研究 JSON (v2) |
-| `Ctrl + K` | 唤出工作台全局搜索与命令面板 |
-| `Ctrl + /` | 展开 / 收起右侧智能体与 32 层递归分支抽屉（支持拖动边缘调宽） |
-| `Ctrl + B` | 收起 / 展开左侧项目与文件树导航栏 |
-| `Ctrl + J` | 一键在工作台打开多单元交互笔记本 |
-| `Ctrl + S` | 立即保存当前活跃文稿 / 代码 / 笔记 |
-| `?` | 在工作台内随时打开纯中文快捷键与操作指南 |
+| `Alt + Shift + R` | 打开 Zotero-Rho-research 工作台（标签页或独立窗口） |
+| `Alt + Shift + S` | 展开 / 收起 Zotero 主界面右侧随行研究侧栏 |
+| `Alt + Shift + J` | 复制当前选中 Zotero 文献为研究 JSON (v2) |
+| `Ctrl + K` | 打开全局搜索与命令面板 |
+| `Ctrl + /` | 展开 / 收起右侧智能体与递归分支面板 |
+| `Ctrl + B` | 展开 / 收起左侧项目与文件树导航栏 |
+| `Ctrl + J` | 一键打开多单元交互笔记本 |
+| `Ctrl + Enter` | 运行当前脚本/单元格，或发送智能体消息 |
+| `Ctrl + S` | 立即保存当前活跃文件/文稿/笔记 |
+| `?` | 打开快捷键与操作指南 |
 
 ---
 
@@ -109,15 +141,10 @@ npm run build
 npm test
 ```
 
-构建产物输出至 `dist/` 目录，包含：
-- `dist/zotero-rho-research.xpi`（可直接安装的 Zotero 插件包）
-- `dist/update.json`（含 SHA-512 校验的 Zotero 自动更新清单）
-- `dist/addon/`（解压态插件目录）
-
-测试套件（`tests/core.test.mjs`）会自动校验核心算法、纯 JS ZIP/DOCX 引擎、中英 FTL 键值一致性、SHA-512 哈希匹配，以及 **Zotero 11 `Cu.Sandbox` 沙箱全局安全审计**（确保主包零裸调用缺失全局 API、零原生 `alert/confirm/prompt`）。
+产物输出在 `dist/` 目录（`zotero-rho-research.xpi`、`update.json`、`addon/`）。内置测试套件 `tests/core.test.mjs` 会自动验证统计与 Diff 算法、纯 JS ZIP/DOCX 引擎、中英 FTL 词条键值一致、SHA-512 校验和以及 Zotero 11 `Cu.Sandbox` 全局安全合规。
 
 ---
 
 ## 开源协议
 
-本项目基于 **AGPL-3.0-or-later** 协议开源，详见 [LICENSE](LICENSE)。
+基于 **AGPL-3.0-or-later** 协议开源，详见 [LICENSE](LICENSE)。

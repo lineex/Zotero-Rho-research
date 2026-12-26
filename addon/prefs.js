@@ -1,5 +1,8 @@
 pref("extensions.zotero.rhoZotero.openMode", "tab");
 pref("extensions.zotero.rhoZotero.uiLang", "zh");
+pref("extensions.zotero.rhoZotero.rootCollectionName", "Rho-research");
+pref("extensions.zotero.rhoZotero.rootCollectionKey", "");
+pref("extensions.zotero.rhoZotero.autoSyncCollectionTree", true);
 pref("extensions.zotero.rhoZotero.includeAnnotations", true);
 pref("extensions.zotero.rhoZotero.includeNotes", true);
 pref("extensions.zotero.rhoZotero.includeAttachmentPaths", true);

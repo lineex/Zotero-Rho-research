@@ -9,6 +9,9 @@ declare namespace _ZoteroTypes {
     PluginPrefsMap: {
       "openMode": string;
       "uiLang": string;
+      "rootCollectionName": string;
+      "rootCollectionKey": string;
+      "autoSyncCollectionTree": boolean;
       "includeAnnotations": boolean;
       "includeNotes": boolean;
       "includeAttachmentPaths": boolean;

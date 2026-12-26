@@ -1,4 +1,4 @@
-import { ADDON_REF, getSettings, ICON_MONO } from "../constants";
+import { ADDON_REF, getEffectiveUiLang, getSettings, ICON_MONO } from "../constants";
 import { toggleSidePanel } from "./sidePanel";
 import { openSettingsPane, openWorkbench } from "./workbench";
 
@@ -34,10 +34,13 @@ export function attachToolbarButton(win: any): void {
     btn.setAttribute("data-rho-state", "running");
     btn.setAttribute("image", ICON_MONO);
     btn.setAttribute("label", "Rho");
-    btn.setAttribute("aria-label", "Zotero-Rho-research 工作台");
+    const en = getEffectiveUiLang() === "en";
+    btn.setAttribute("aria-label", en ? "Zotero-Rho-research Workbench" : "Zotero-Rho-research 工作台");
     btn.setAttribute(
       "tooltiptext",
-      "Zotero-Rho-research 工作台 (Alt+Shift+R)\n左键：打开工作台 · Shift+左键/中键：切换随行侧栏 (Alt+Shift+S) · 右键：打开设置",
+      en
+        ? "Zotero-Rho-research Workbench (Alt+Shift+R)\nClick: Open Workbench · Shift+Click / Middle-Click: Toggle Copilot Sidebar (Alt+Shift+S) · Right-Click: Settings"
+        : "Zotero-Rho-research 工作台 (Alt+Shift+R)\n左键：打开工作台 · Shift+左键/中键：切换随行侧栏 (Alt+Shift+S) · 右键：打开设置",
     );
     btn.addEventListener("command", (ev: any) => {
       if (ev?.shiftKey) toggleSidePanel(win);
