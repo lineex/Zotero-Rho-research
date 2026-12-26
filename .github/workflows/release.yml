@@ -1,0 +1,87 @@
+name: Build & Publish Zotero-Rho-research Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v3.1.0)"
+        required: true
+        default: "v3.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build XPI & run unit/sandbox tests
+        run: |
+          npm run build
+          npm test
+
+      - name: Publish versioned GitHub Release & rolling update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          cat <<'EOF' > /tmp/release_notes_raw.md
+          ## Zotero-Rho-research __TAG__
+
+          零依赖、纯中文、纯原生 Zotero 7–11 旗舰科研工作台插件。
+
+          ### 核心更新亮点
+          - **Zotero 11 原生兼容修复**：彻底修复 `Zotero.Styles.getAll()` 返回字典对象导致的 `TypeError: all.filter is not a function` 工作台加载异常，并升级为 `Zotero.Collections.getByLibrary(..., true)` 完整递归分类树。
+          - **Antigravity (`agy`) 与 OpenAI Codex 智能体原生直连**：自动探测本机 `agy.exe` 与 Windows 原生 `codex.exe`，支持 `--skip-git-repo-check`、多目录 `--add-dir`、无损 UTF-8 `stdin`、实时流式输出与执行模式/沙箱策略切换。
+          - **本机多软件技能库（`SKILL.md`）自动搜索与挂载**：自动发现并分类检索本机 Antigravity、Codex、通用 `.agents` 与 Claude Code 技能，支持预览、一键挂载至对话、`/` 与 `$` 跨软件自动补全，以及一键导入并镜像同步到项目 `.agents/skills/`。
+          - **Zotero 深度原生集成**：主文献表「Rho 研究项目」状态列、`Alt+Shift+S` 可停靠随行研究侧栏、PDF 阅读器批注栏一键收录、顶栏实时焦点联动胶囊与 `Zotero.Notifier` 自动同步。
+          - **PDF 全文解析检索 & 离线对比矩阵自动抽取**：集成 `Zotero.Fulltext` + `Zotero.PDFWorker.getFullText` 全文关键词高亮检索，支持零网络自动抽取对比矩阵空白项与批量打 Zotero 标签。
+          - **学术写作与可视化升级**：Markdown 学术工具栏、章节大纲（TOC）、引用完整性核查、幂等双向同步 Zotero 独立笔记、分组箱线图与线性回归拟合趋势线（含 R²）、全套 5 主题深浅色适配。
+
+          ### 安装方式
+          下载下方 **`zotero-rho-research.xpi`**，在 Zotero 中进入 **「工具 → 插件 → 齿轮 → Install Plugin From File…」** 选择安装即可。
+          EOF
+          sed "s/__TAG__/${TAG_NAME}/g" /tmp/release_notes_raw.md > /tmp/release_notes.md
+
+          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            gh release edit "${TAG_NAME}" \
+              --title "Zotero-Rho-research ${TAG_NAME}" \
+              --notes-file /tmp/release_notes.md
+            gh release upload "${TAG_NAME}" \
+              dist/zotero-rho-research.xpi \
+              dist/update.json \
+              --clobber
+          else
+            gh release create "${TAG_NAME}" \
+              dist/zotero-rho-research.xpi \
+              dist/update.json \
+              --title "Zotero-Rho-research ${TAG_NAME}" \
+              --notes-file /tmp/release_notes.md \
+              --latest
+          fi
+
+          # Maintain rolling 'release' tag asset for Zotero auto-updateURL
+          if gh release view "release" >/dev/null 2>&1; then
+            gh release upload "release" dist/update.json --clobber
+          else
+            gh release create "release" dist/update.json \
+              --title "Zotero Auto-Update Manifest (Rolling)" \
+              --notes "Rolling update.json endpoint for Zotero built-in automatic updates." \
+              --prerelease=false \
+              --latest=false
+          fi
